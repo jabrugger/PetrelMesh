@@ -1,0 +1,23 @@
+[Unit]
+Description=petrelmesh - Firebird 3/4/5 Logical Replicator
+After=network-online.target firebird-superserver.service firebird3.0.service firebird5.0.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=petrelmesh
+Group=petrelmesh
+WorkingDirectory=/opt/petrelmesh
+ExecStart=/usr/local/bin/petrelmesh run --config /etc/petrelmesh/petrelmesh.toml
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+LogsDirectory=petrelmesh
+# /etc/petrelmesh must be writable (and owned by User=) so the web UI can save the configuration.
+ReadWritePaths=/var/log/petrelmesh -/opt/petrelmesh/logs -/etc/petrelmesh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version label (e.g. 0.9.0-beta)'
+        required: false
+        default: '0.9.0-beta'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $v = if ($env:REF_TYPE -eq "tag") { $env:REF_NAME.TrimStart('v') } else { $env:INPUT_VERSION }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "0.9.0-beta" }
+          if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
+            throw "Invalid version format: $v"
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+      - name: Download Firebird 5 headers/kit
+        shell: pwsh
+        run: |
+          $url = "https://github.com/FirebirdSQL/firebird/releases/download/v5.0.2/Firebird-5.0.2.1613-0-windows-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile fb5.zip
+          Expand-Archive fb5.zip -DestinationPath C:\fb5
+      - name: Configure & Build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFIREBIRD_INCLUDE_DIR=C:/fb5/include
+          cmake --build build
+      - name: Run unit tests
+        shell: pwsh
+        run: .\build\petrelmesh_unit_tests.exe
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") -and
+              -not (Test-Path "C:\Program Files\Inno Setup 7\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Package Windows ZIP and Inno Setup installer
+        shell: pwsh
+        env:
+          PKG_VERSION: ${{ steps.ver.outputs.version }}
+        run: .\scripts\package-windows.ps1 -Version $env:PKG_VERSION -RequireInstaller
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            V="${REF_NAME#v}"
+          else
+            V="$INPUT_VERSION"
+          fi
+          V="${V:-0.9.0-beta}"
+          case "$V" in
+            *[!0-9A-Za-z.+_-]*) echo "Invalid version format: $V" >&2; exit 1 ;;
+          esac
+          if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid semver version format: $V" >&2
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Install build tools and Firebird headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ firebird-dev
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFIREBIRD_INCLUDE_DIR=/usr/include
+          cmake --build build
+      - name: Run unit tests
+        run: ./build/petrelmesh_unit_tests
+      - name: Package Linux tar.gz
+        env:
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          STAGE="dist/petrelmesh-${V}-linux-x64"
+          mkdir -p "$STAGE"
+          cp build/petrelmesh "$STAGE/"
+          cp config/petrelmesh.example.toml "$STAGE/"
+          cp contrib/petrelmesh.service "$STAGE/"
+          cp README.md LICENSE "$STAGE/"
+          if [ -d docs ]; then
+            mkdir -p "$STAGE/docs"
+            cp -r docs/. "$STAGE/docs/"
+          fi
+          tar -C dist -czf "dist/petrelmesh-${V}-linux-x64.tar.gz" "petrelmesh-${V}-linux-x64"
+          rm -rf "$STAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: dist/*.tar.gz
+
+  publish-release:
+    needs: [ build-windows, build-linux ]
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: release-assets/*

@@ -1,0 +1,23 @@
+# PetrelMesh initial configuration (clean starter profile)
+# Add nodes and replication links from the Web Configurator:
+#   http://127.0.0.1:8090
+# See petrelmesh.example.toml and docs/configuration.md for complete configuration examples.
+
+[general]
+instance_name = "petrelmesh"
+gc_interval_sec = 300
+retention_days = 30
+use_events = true
+
+[web]
+enabled = true
+host = "127.0.0.1"
+port = 8090
+auth_token = ""
+language = "auto"
+
+[logging]
+level = "INFO"
+dir = "logs"
+max_file_mb = 20
+max_files = 10

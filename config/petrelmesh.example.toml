@@ -1,0 +1,135 @@
+# Example multi-node configuration for PetrelMesh (Firebird 3 / 4 / 5 Logical Replicator)
+# Copy to petrelmesh.toml and replace credentials, or use the Web Configurator.
+
+[general]
+instance_name = "production-cluster"
+# How often (seconds) to delete what every node already has from the control tables
+gc_interval_sec = 300
+# How long (days) deletions and conflicts are remembered. It must be longer than the age of the oldest backup that
+# you would restore.
+retention_days = 30
+# A node that has not been heard from for this long (days) stops holding back the cleanup, and is reconciled in full
+# when it comes back
+max_offline_days = 30
+# Clocks decide which edit is the most recent. Warn when a server is this far (seconds) from the right time, and stop
+# sending its changes when it is further than the second value
+clock_warn_sec = 2
+clock_max_sec = 300
+# Learn about changes through Firebird events, without waiting for the polling interval
+use_events = true
+# Optional explicit path to fbclient.dll / libfbclient.so
+# fbclient_path = "C:\\Program Files\\Firebird\\Firebird_5_0\\fbclient.dll"
+
+[web]
+enabled = true
+host = "127.0.0.1"
+port = 8090
+# Optional Bearer token for /api/* endpoints (leave empty on trusted localhost/LAN)
+auth_token = ""
+# Address that browsers use when there is a proxy in front (requires auth_token)
+# public_url = "https://panel.example.com"
+# UI language for Web Monitor and Windows System Tray: "auto", "en", or "es"
+language = "auto"
+
+[logging]
+level = "INFO"
+dir = "logs"
+max_file_mb = 20
+max_files = 10
+
+# ==============================================================================
+# NODES (Participating Firebird 3 / 4 / 5 databases)
+# ==============================================================================
+[[nodes]]
+id = "HQ"
+database = "db-hq.example.local:/var/lib/firebird/5.0/data/app.fdb"
+user = "REPLIC"
+password = "CHANGE_ME_REPLIC"
+sysdba_user = "SYSDBA"
+sysdba_password = "CHANGE_ME_SYSDBA"
+charset = "UTF8"
+wire_crypt = "Enabled"
+auth_client = "Srp256,Srp,Legacy_Auth,Win_Sspi"
+
+[[nodes]]
+id = "BRANCH_A"
+database = "db-branch-a.example.local:C:\\fbdata\\app.fdb"
+user = "REPLIC"
+password = "CHANGE_ME_REPLIC"
+sysdba_user = "SYSDBA"
+sysdba_password = "CHANGE_ME_SYSDBA"
+charset = "UTF8"
+wire_crypt = "Enabled"
+auth_client = "Srp256,Srp,Legacy_Auth,Win_Sspi"
+
+[[nodes]]
+id = "BRANCH_B"
+database = "db-branch-b.example.local:C:\\fbdata\\app.fdb"
+user = "REPLIC"
+password = "CHANGE_ME_REPLIC"
+sysdba_user = "SYSDBA"
+sysdba_password = "CHANGE_ME_SYSDBA"
+charset = "ISO8859_1"
+wire_crypt = "Enabled"
+auth_client = "Srp256,Srp,Legacy_Auth,Win_Sspi"
+
+# ==============================================================================
+# DIRECTED LINKS
+# ==============================================================================
+[[links]]
+id = "HQ-TO-BRANCH_A"
+description = "HQ -> Branch A"
+source = "HQ"
+target = "BRANCH_A"
+enabled = true
+poll_interval_ms = 2000
+batch_size = 500
+# If two nodes edit the same row without knowing about each other:
+#   newest   the most recent edit stays (the other one is kept as a conflict)
+#   one_way  the source is always right
+#   manual   as newest, and somebody has to review it
+conflict = "newest"
+# If the nodes already differ when the link starts, and nothing says which rows are right:
+#   ask      stop and wait for an answer (petrelmesh sync, or the web panel)
+#   replica  the target becomes equal to the source
+#   merge    keep the rows of both
+initial_sync = "ask"
+# How many levels of missing parent rows are fetched along with a row
+fk_max_depth = 5
+# Send rows in groups (Firebird 4 and 5; Firebird 3 works row by row)
+use_batch_api = true
+
+[[links]]
+id = "BRANCH_A-TO-HQ"
+description = "Branch A -> HQ"
+source = "BRANCH_A"
+target = "HQ"
+enabled = true
+poll_interval_ms = 2000
+batch_size = 500
+conflict = "newest"
+initial_sync = "ask"
+fk_max_depth = 5
+use_batch_api = true
+
+[[links]]
+id = "HQ-TO-BRANCH_B"
+description = "HQ -> Branch B (FB3/FB4/FB5 compatible)"
+source = "HQ"
+target = "BRANCH_B"
+enabled = true
+poll_interval_ms = 2000
+batch_size = 500
+conflict = "newest"
+initial_sync = "ask"
+fk_max_depth = 5
+use_batch_api = true
+
+# Without tables, every table with a primary key is replicated. To choose, or to map names:
+# [[links.tables]]
+# source_table = "PRODUCTS"
+# target_table = "ARTICLES"
+# pk_columns = ["CODE"]          # only if the table has no primary key
+# columns = ["CODE", "NAME"]     # ["*"] = all of them
+# column_map = { NAME = "TITLE" }
+# conflict = "one_way"

@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools and Firebird headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ firebird-dev
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFIREBIRD_INCLUDE_DIR=/usr/include
+          cmake --build build
+      - name: Run unit tests
+        run: ./build/petrelmesh_unit_tests
+      - name: CLI smoke check
+        run: ./build/petrelmesh --version && ./build/petrelmesh --help
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Firebird 5 headers/kit
+        shell: pwsh
+        run: |
+          $url = "https://github.com/FirebirdSQL/firebird/releases/download/v5.0.2/Firebird-5.0.2.1613-0-windows-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile fb5.zip
+          Expand-Archive fb5.zip -DestinationPath C:\fb5
+      - name: Configure & Build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFIREBIRD_INCLUDE_DIR=C:/fb5/include
+          cmake --build build
+      - name: Run unit tests
+        shell: pwsh
+        run: .\build\petrelmesh_unit_tests.exe
+      - name: CLI smoke check
+        shell: pwsh
+        run: |
+          .\build\petrelmesh.exe --version
+          .\build\petrelmesh.exe --help
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") -and
+              -not (Test-Path "C:\Program Files\Inno Setup 7\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Package Windows bundle and Inno Setup installer
+        shell: pwsh
+        run: |
+          .\scripts\package-windows.ps1 -RequireInstaller
+          if (-not (Test-Path "dist\PetrelMesh-Setup-x64.exe")) { throw "Missing PetrelMesh-Setup-x64.exe" }
+
+  integration-firebird:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        firebird: [ "3", "4", "5" ]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools and Firebird client library
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ firebird-dev libfbclient2
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFIREBIRD_INCLUDE_DIR=/usr/include
+          cmake --build build --target petrelmesh petrelmesh_replication_tests petrelmesh_tools_tests
+      - name: Start Firebird ${{ matrix.firebird }} container
+        run: |
+          mkdir -p /tmp/fb_dbs
+          chmod 777 /tmp/fb_dbs
+          docker run -d --name fb-test \
+            -p 3050:3050 \
+            -p 3051:3051 \
+            -e FIREBIRD_CONF_RemoteAuxPort=3051 \
+            -v /tmp/fb_dbs:/fb_dbs \
+            -e LANG=C.UTF-8 \
+            -e LC_ALL=C.UTF-8 \
+            -e ISC_PASSWORD=masterkey \
+            -e FIREBIRD_ROOT_PASSWORD=masterkey \
+            firebirdsql/firebird:${{ matrix.firebird }}
+          python3 -c '
+          import socket, time, sys
+          deadline = time.time() + 60
+          while time.time() < deadline:
+              try:
+                  with socket.create_connection(("127.0.0.1", 3050), timeout=1):
+                      time.sleep(3)
+                      sys.exit(0)
+              except OSError:
+                  time.sleep(1)
+          print("Timed out waiting for Firebird TCP 3050", file=sys.stderr)
+          sys.exit(1)
+          '
+      - name: Extract Firebird ${{ matrix.firebird }} native client library
+        if: matrix.firebird != '3'
+        run: |
+          mkdir -p /tmp/fbclient
+          if ! docker cp fb-test:/opt/firebird/lib/. /tmp/fbclient/ 2>/dev/null; then
+            docker cp fb-test:/usr/local/firebird/lib/. /tmp/fbclient/
+          fi
+          FB_SO=$(find /tmp/fbclient -maxdepth 2 -name 'libfbclient.so*' | sort | head -n 1)
+          echo "Found native FB${{ matrix.firebird }} client: $FB_SO"
+          test -n "$FB_SO"
+          LD_LIBRARY_PATH="/tmp/fbclient:${LD_LIBRARY_PATH:-}" ldd "$FB_SO" || true
+          echo "PETRELMESH_TEST_FBCLIENT=$FB_SO" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=/tmp/fbclient:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+      - name: Run live Firebird ${{ matrix.firebird }} integration tests
+        env:
+          PETRELMESH_TEST_HOST: 127.0.0.1
+          PETRELMESH_TEST_DB_DIR: /fb_dbs
+          PETRELMESH_TEST_USER: SYSDBA
+          PETRELMESH_TEST_PASSWORD: masterkey
+        run: |
+          ./build/petrelmesh_replication_tests
+          ./build/petrelmesh_tools_tests
+      - name: Dump Firebird logs on failure
+        if: failure()
+        run: docker logs fb-test || true
+      - name: Stop Firebird container
+        if: always()
+        run: docker rm -f fb-test || true

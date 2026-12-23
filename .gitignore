@@ -1,0 +1,11 @@
+build/
+build-debug/
+out/
+logs/
+dist/
+.vs/
+*.fdb
+*.log
+petrelmesh.toml
+.DS_Store
+Thumbs.db
