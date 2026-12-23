@@ -1,44 +1,47 @@
-# PetrelMesh: replicación multi-maestro para Firebird por versiones de fila
+# PetrelMesh: replicación multimaestro para Firebird basada en versiones de fila
 
 **Versión descrita:** 0.9.0-beta · **Plataforma:** C++20, Windows y Linux · Firebird 3.0, 4.0 y 5.0 · [In English](paper.md)
 
 ## Resumen
 
-PetrelMesh mantiene las mismas filas en varias bases de datos Firebird mientras las aplicaciones escriben en todas. No reproduce
-una historia de eventos: cada fila tiene una **versión**, y lo que viaja es la fila tal como está. La aplicación solo anota qué fila
-tocó; un proceso externo numera esas anotaciones en una transacción propia, de modo que los lotes se hacen visibles en orden y sin
-huecos. Ante dos ediciones simultáneas gana la más reciente en todos los nodos y la otra se conserva. Un mismo procedimiento resuelve
-la carga inicial, la incorporación de nodos y la restauración de backups. El algoritmo se comprobó con un modelo aleatorio y el
-programa, con bases Firebird de las tres versiones sometidas a caídas y restauraciones.
+PetrelMesh mantiene las mismas filas en varias bases de datos Firebird mientras las aplicaciones escriben en todas ellas. No reproduce
+un historial de eventos: cada fila tiene una **versión**, y lo que se transmite es el estado actual de la fila. La aplicación solo registra
+qué fila modificó; un proceso externo numera esos registros en una transacción propia, de modo que los lotes se hacen visibles en orden y
+sin huecos. Ante dos modificaciones concurrentes prevalece la más reciente en todos los nodos, y la otra se conserva. Un mismo
+procedimiento resuelve la carga inicial, la incorporación de nodos y la restauración de copias de seguridad. El algoritmo se verificó
+mediante un modelo de simulación aleatoria, y el programa, con bases de datos de las tres versiones de Firebird sometidas a
+interrupciones y restauraciones.
 
 ## 1. Introducción
 
-La replicación que trae Firebird desde la versión 4 va de una base primaria a sus réplicas. No cubre dos casos frecuentes:
+La replicación integrada en Firebird desde la versión 4 opera desde una base de datos primaria hacia sus réplicas. No cubre dos
+situaciones frecuentes:
 
-- varias sedes que escriben, cada una en su base;
-- versiones distintas del servidor conviviendo durante una migración.
+- varias sedes que escriben, cada una en su propia base de datos;
+- la coexistencia de distintas versiones del servidor durante una migración.
 
-PetrelMesh se ocupa de ambos. Es un proceso externo a los servidores: no necesita un plugin de Firebird, y usa `fbclient` como
-cualquier aplicación.
+PetrelMesh aborda ambas. Es un proceso externo a los servidores: no requiere un plugin de Firebird y utiliza `fbclient` como cualquier
+aplicación cliente.
 
-La dificultad de replicar desde fuera es **saber qué cambió y en qué orden**. Un número tomado de un generador dentro de la
-transacción de la aplicación no sirve de orden: las transacciones confirman en otro, y un `ROLLBACK` deja un número que nunca aparece.
-Quien lee la secuencia no puede distinguir un cambio anulado de uno que todavía no se confirmó. La propuesta de este trabajo es que
-la aplicación no numere nada.
+La dificultad de replicar desde el exterior del servidor consiste en **determinar qué cambió y en qué orden**. Un número obtenido de un
+generador dentro de la transacción de la aplicación no sirve como criterio de orden: las transacciones pueden confirmarse en un orden
+distinto, y un `ROLLBACK` deja un número que nunca llega a aparecer. Quien lee la secuencia no puede distinguir un cambio revertido de uno
+aún no confirmado. La propuesta de este trabajo es que la aplicación no asigne ningún número de orden.
 
 ## 2. Modelo
 
-Un **nodo** es una base de datos. Un **enlace** lleva cambios de un nodo a otro; dos nodos que se replican mutuamente tienen dos
-enlaces. La topología puede ser cualquiera que esté conectada: par, estrella, línea, anillo o malla.
+Un **nodo** es una base de datos. Un **enlace** transporta cambios de un nodo a otro; dos nodos que se replican mutuamente tienen dos
+enlaces. Se admite cualquier topología conexa: par, estrella, línea, anillo o malla.
 
-Una **versión** es un par *(tiempo, nodo)*. El tiempo son los milisegundos UTC multiplicados por 65.536, lo que deja lugar para un
-contador. Gana el tiempo mayor y, a igualdad, la identidad de nodo más antigua. Es un orden total y todos los nodos lo calculan igual.
+Una **versión** es un par *(tiempo, nodo)*. El tiempo se expresa en milisegundos UTC multiplicados por 65.536, lo que reserva espacio para
+un contador. Prevalece el tiempo mayor y, en caso de igualdad, la identidad de nodo más antigua. Se trata de un orden total que todos los
+nodos calculan de la misma manera.
 
 El sistema se apoya en un invariante:
 
-> Si una fila no tiene anotaciones sin numerar, su contenido es exactamente el que nombra su versión.
+> Si una fila no tiene registros de captura sin numerar, su contenido es exactamente el que identifica su versión.
 
-Por lo tanto, la misma versión significa el mismo contenido en cualquier nodo, y comparar versiones alcanza para saber qué falta.
+En consecuencia, una misma versión implica el mismo contenido en cualquier nodo, y basta comparar versiones para determinar qué falta.
 
 ## 3. Arquitectura
 
@@ -48,202 +51,212 @@ flowchart LR
   T -->|trigger: solo INSERT| C[REPL_CAPTURE]
   C -->|numeración| V[REPL_VERSION: versión y lote de cada fila]
   V -->|un cursor por enlace| L[Enlace]
-  T -->|contenido, solo si hace falta| L
+  T -->|contenido, solo si es necesario| L
   L -->|filas + cursor en una transacción| D[(Destino)]
   D -->|lo recibido también se numera| D2[Otros nodos]
 ```
 
-Un solo proceso atiende toda la configuración, con un hilo por nodo, que numera y purga, y uno por enlace. Si hay
-otro proceso con los mismos enlaces, espera como suplente. Los cambios se advierten
-con eventos de Firebird o, si no están disponibles, por sondeo.
+Un único proceso atiende toda la configuración, con un hilo por nodo, encargado de la numeración y la purga, y otro por enlace. Si existe
+otro proceso con los mismos enlaces, permanece en espera como suplente. Los cambios se detectan mediante eventos de Firebird o, si no están
+disponibles, por sondeo periódico.
 
-Las tablas de control están en cada nodo. La aplicación solo escribe en `REPL_CAPTURE`, y siempre filas nuevas.
+Las tablas de control residen en cada nodo. La aplicación solo escribe en `REPL_CAPTURE`, y únicamente inserta filas nuevas.
 
-| Tabla                         | Función                                                    |
-| ----------------------------- | ---------------------------------------------------------- |
-| `REPL_CAPTURE`                | Anotaciones de la aplicación                               |
-| `REPL_VERSION`                | Versión, lote y versión base de cada fila cambiada         |
-| `REPL_NODE`, `REPL_SEAL`      | Identidad del nodo, último lote y sello de cada lote       |
-| `REPL_CURSOR`, `REPL_ACK`     | Hasta dónde llegó cada enlace, en el destino y en el origen |
-| `REPL_SCOPE`                  | Tablas y columnas con que se concilió cada enlace           |
-| `REPL_OWED`                   | Filas que todavía no se pudieron aplicar                   |
-| `REPL_CONFLICT`               | Ediciones que perdieron, con su contenido                  |
-| `REPL_CLAIM`                  | Proceso que atiende los enlaces entre dos nodos            |
-| `REPL_TABLE`, `REPL_IN`       | Tablas replicadas; lote en curso (temporal)                |
+| Tabla                     | Función                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `REPL_CAPTURE`            | Registros de captura generados por la aplicación                               |
+| `REPL_VERSION`            | Versión, lote y versión base de cada fila modificada                           |
+| `REPL_NODE`, `REPL_SEAL`  | Identidad del nodo, último lote y sello de cada lote                           |
+| `REPL_CURSOR`, `REPL_ACK` | Posición alcanzada por cada enlace, almacenada en el destino y en el origen    |
+| `REPL_SCOPE`              | Tablas y columnas con las que se concilió cada enlace                          |
+| `REPL_OWED`               | Filas recibidas cuya aplicación está pendiente                                 |
+| `REPL_CONFLICT`           | Modificaciones descartadas en un conflicto, con su contenido                   |
+| `REPL_CLAIM`              | Proceso que atiende los enlaces entre dos nodos                                |
+| `REPL_TABLE`, `REPL_IN`   | Tablas replicadas; lote en curso (temporal)                                    |
 
 ## 4. Método
 
 ### 4.1 Captura
 
-Cada tabla replicada tiene un trigger que inserta en `REPL_CAPTURE` la clave de la fila tocada. No actualiza ninguna fila compartida,
-así que no puede provocar un conflicto de actualización entre transacciones de la aplicación.
+Cada tabla replicada tiene un trigger que inserta en `REPL_CAPTURE` la clave de la fila modificada. El trigger no actualiza ninguna fila
+compartida, por lo que no puede provocar conflictos de actualización entre transacciones de la aplicación.
 
-Mientras se aplica un lote, el trigger ignora **solo el cambio exacto que se está aplicando**. Una cascada o un trigger de negocio que
-escribe en otra tabla son cambios propios del nodo y se capturan. Así se evita el bucle sin perder efectos secundarios.
+Durante la aplicación de un lote, el trigger ignora **únicamente el cambio exacto que se está aplicando**. Una acción en cascada o un
+trigger de negocio que escribe en otra tabla constituyen cambios propios del nodo y se capturan. De este modo se evitan los ciclos de
+replicación sin perder los efectos secundarios.
 
-La clave se guarda como bytes, con sus columnas convertidas a texto y separadas sin ambigüedad. Los valores que Firebird considera
-iguales deben dar la misma clave. Por eso se quitan los espacios finales y se normalizan las mayúsculas y los acentos cuando la
-colación los ignora; qué letras son equivalentes se le pregunta a cada base.
+La clave se almacena como una secuencia de bytes, con sus columnas convertidas a texto y delimitadas sin ambigüedad. Los valores que
+Firebird considera iguales deben producir la misma clave. Por ello se eliminan los espacios finales y se normalizan las mayúsculas y los
+acentos cuando la intercalación (*collation*) no los distingue; las equivalencias entre caracteres se consultan a cada base de datos.
 
 ### 4.2 Numeración
 
-En una transacción `snapshot`, el hilo del nodo toma el número de lote siguiente de una fila bloqueada y asigna a cada fila anotada
+En una transacción `snapshot`, el hilo del nodo obtiene el número de lote siguiente de una fila bloqueada y asigna a cada fila capturada
 
-*versión = máx(hora de la anotación, versión anterior + 1)*.
+*versión = máx(hora de la captura, versión anterior + 1)*.
 
-- Como una sola transacción por vez puede numerar, **los lotes se hacen visibles en orden y sin huecos**, sin importar cuánto duren
-  las transacciones de la aplicación ni en qué orden confirmen.
-- El `+ 1` asegura que una edición le gane al valor que reemplazó aunque el reloj esté atrasado.
-- Lo recibido de otros nodos también recibe lote, **sin cambiar de versión**, y así sigue hacia los demás.
+- Dado que solo una transacción a la vez puede numerar, **los lotes se hacen visibles en orden y sin huecos**, con independencia de la
+  duración de las transacciones de la aplicación y del orden en que se confirmen.
+- El término `+ 1` garantiza que una modificación prevalezca sobre el valor que reemplazó, aunque el reloj esté atrasado.
+- Los cambios recibidos de otros nodos también se asignan a un lote, **sin modificar su versión**, y de esa forma se propagan a los demás.
 
-### 4.3 Envío y aplicación
+### 4.3 Transmisión y aplicación
 
-Viajan primero claves y versiones, y el contenido solo de las filas que el destino necesita. Una fila con anotaciones pendientes no se
-envía, porque su contenido es más nuevo que su versión.
+Primero se transmiten las claves y las versiones; el contenido se envía solo para las filas que el destino necesita. Una fila con registros
+de captura sin numerar no se envía, porque su contenido es más reciente que su versión.
 
-En el destino, una transacción sin esperas:
+En el destino, una transacción sin espera de bloqueos (`NO WAIT`):
 
 1. bloquea las versiones de las filas del lote;
-2. decide para cada una: aplicar, descartar por vieja o aplazar por tener una edición local sin numerar;
-3. escribe altas y cambios de padres a hijos, y borrados de hijos a padres;
-4. **vuelve a mirar después de escribir**. Si alguien confirmó entretanto una edición de esas filas, deshace todo y repite sin ellas.
-   Las filas ya están bloqueadas, así que la segunda respuesta es definitiva;
-5. guarda el cursor y confirma.
+2. decide, para cada fila, si corresponde aplicarla, descartarla por obsoleta o aplazarla porque existe una modificación local sin numerar;
+3. ejecuta las inserciones y actualizaciones de tablas padre a tablas hija, y las eliminaciones en el orden inverso;
+4. **repite la comprobación después de escribir**. Si entretanto otra transacción confirmó una modificación de esas filas, revierte todo el
+   trabajo y lo repite sin ellas. Como las filas ya están bloqueadas, la segunda comprobación es definitiva;
+5. guarda el cursor y confirma la transacción.
 
-Filas y cursor pertenecen a la misma transacción: una caída no puede separarlos, y no hay lotes perdidos ni repetidos.
+Las filas y el cursor pertenecen a la misma transacción: una interrupción no puede separarlos, y no se pierden ni se repiten lotes.
 
-Lo que no se pudo escribir se guarda por clave en `REPL_OWED`, no detiene al resto y se reintenta con el contenido del momento. Si
-falta el padre de una clave foránea, se busca en el mismo origen.
+Las filas que no pudieron escribirse se registran por clave en `REPL_OWED`, no detienen el resto del lote y se reintentan con el contenido
+vigente en ese momento. Si falta la fila padre de una clave foránea, se solicita al mismo origen.
 
 ### 4.4 Conflictos
 
-Cada versión recuerda aquella sobre la que se hizo. Hay conflicto solo si el destino tenía una edición que la entrante no conocía; un
-cambio posterior común no lo es.
+Cada versión conserva la referencia a la versión a partir de la cual se generó. Existe un conflicto solo si el destino tenía una modificación
+que la entrante desconocía; una modificación posterior ordinaria no lo es.
 
-| Política  | Resultado                                                           |
-| --------- | ------------------------------------------------------------------- |
-| `newest`  | Queda la edición más reciente (predeterminada)                      |
-| `one_way` | El origen siempre tiene razón                                       |
-| `manual`  | Como `newest`, y el conflicto queda abierto hasta que se lo revise  |
+| Política  | Resultado                                                                    |
+| --------- | ---------------------------------------------------------------------------- |
+| `newest`  | Prevalece la modificación más reciente (valor predeterminado)                |
+| `one_way` | Prevalece siempre el origen                                                  |
+| `manual`  | Igual que `newest`, pero el conflicto queda abierto hasta que se lo revise   |
 
-La edición que pierde se guarda completa y puede restaurarse como una nueva. No existe una política de prioridad entre nodos: si un
-nodo pudiera ganarle a una versión posterior, otro podría volver a un valor ya reemplazado y no habría convergencia.
+La modificación descartada se guarda completa y puede restaurarse como una modificación nueva. No existe una política de prioridad entre
+nodos: si un nodo pudiera prevalecer sobre una versión posterior, otro podría volver a un valor ya reemplazado y no habría convergencia.
 
 ### 4.5 Conciliación
 
-Un único procedimiento cubre el enlace nuevo, la tabla agregada, el nodo restaurado y el que vuelve tras una ausencia larga. Las tablas
-vacías de un lado se copian enteras con sus versiones. En las demás se comparan huellas por grupos de claves y, solo donde
-difieren, fila por fila. Las aplicaciones pueden seguir escribiendo.
+Un único procedimiento cubre los enlaces nuevos, las tablas agregadas, los nodos restaurados y los que se reincorporan tras una ausencia
+prolongada. Las tablas vacías en uno de los nodos se copian completas, con sus versiones. En las demás se comparan resúmenes (*hashes*) por
+grupos de claves y, solo donde difieren, fila por fila. Las aplicaciones pueden seguir escribiendo durante el proceso.
 
-Cada diferencia la decide la versión mayor. Si solo un lado la tiene, gana cuando es más nueva que todo lo que el otro ya olvidó.
-Cuando ninguna versión alcanza para decidir, responde el operador: `replica` (vale el origen) o `merge` (se unen las filas).
-Mientras no responda, no se modifica nada. Ninguna de las dos respuestas pisa una edición que tenga una versión más nueva.
+Cada diferencia se resuelve a favor de la versión mayor. Si solo uno de los nodos tiene versión para una fila, prevalece cuando es más
+reciente que todo lo que el otro ya purgó. Cuando ninguna versión permite decidir, debe hacerlo el operador: `replica` (prevalece el origen)
+o `merge` (se unen las filas de ambos). Hasta que responda no se modifica ningún dato. Ninguna de las dos opciones sobrescribe una
+modificación que tenga una versión más reciente.
 
-La fila resuelta recibe la **menor versión que zanja la diferencia**, no la hora actual. Con la hora actual, un contenido viejo podría
-ganarle a una edición legítima hecha en un tercer nodo.
+La fila resuelta recibe la **menor versión que resuelve la diferencia**, y no la hora actual. Con la hora actual, un contenido antiguo
+podría prevalecer sobre una modificación legítima realizada en un tercer nodo.
 
-### 4.6 Restauración de un backup
+### 4.6 Restauración de una copia de seguridad
 
-Un nodo restaurado perdió cambios y va a reutilizar números de lote. Cada lote lleva un sello aleatorio y el destino recuerda el del más
-nuevo que **vio**. Si al conectar ese sello falta o es otro, el origen retrocedió; si el cursor del destino está detrás de lo que
-el origen tenía confirmado, retrocedió el destino. El nodo toma entonces una identidad nueva y se concilia, y los demás le devuelven lo
-que perdió.
+Un nodo restaurado ha perdido cambios y volverá a utilizar números de lote ya emitidos. Cada lote lleva un sello aleatorio, y el destino
+conserva el del lote más reciente que **observó**. Si al conectarse ese sello no existe o es distinto, el origen retrocedió; si el cursor del
+destino es anterior a lo que el origen tenía confirmado, retrocedió el destino. El nodo afectado adopta entonces una identidad nueva y se
+concilia, y los demás le devuelven los cambios perdidos.
 
 ### 4.7 Purga
 
-Una versión puede olvidarse cuando superó la retención, nadie la adeuda y ningún nodo puede enviar algo más viejo. Se comprueba solo con
-los vecinos directos: todos confirmaron hasta el lote *B* y, después, este nodo consumió lo que cada uno ya tenía numerado. La
-confirmación de un vecino que fue restaurado no vale. Cada nodo
-recuerda la mayor versión que olvidó, dato que usa la conciliación.
+Una versión puede eliminarse cuando superó el período de retención, no está pendiente de aplicación y ningún nodo puede enviar otra más
+antigua. Esto se comprueba únicamente con los vecinos directos: todos confirmaron hasta el lote *B* y, después, este nodo procesó lo que cada
+uno ya tenía numerado. La confirmación de un vecino que fue restaurado no se considera válida. Cada nodo conserva la mayor versión que
+purgó, dato que utiliza la conciliación.
 
 ### 4.8 Relojes
 
-El reloj decide solo entre ediciones hechas sin conocerse. Se mide la diferencia de cada servidor y se corrige al numerar. Si es
-excesiva, ese nodo deja de numerar: la aplicación sigue trabajando y sus anotaciones esperan.
+El reloj solo interviene en la decisión entre modificaciones concurrentes. Se mide la diferencia horaria de cada servidor y se corrige al
+numerar. Si es excesiva, el nodo deja de numerar: la aplicación continúa trabajando y sus registros de captura quedan en espera.
 
 ## 5. Garantías y límites
 
-Si los nodos están conectados por algún camino y ninguna fila queda detenida por un error:
+Siempre que los nodos estén conectados por algún camino y ninguna fila quede detenida por un error:
 
-| Garantiza                                                       | No garantiza                                                                   |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Convergencia: todos terminan con las mismas filas               | Conservar en la fila dos ediciones simultáneas: una gana y la otra se guarda   |
-| Sin retrocesos a un valor que el nodo ya había reemplazado      | Los límites de la transacción de origen: los cambios llegan en grupos          |
-| La captura no agrega conflictos de actualización a la aplicación | Que la aplicación nunca espere: el replicador es un escritor más               |
-| Recuperación tras restaurar un backup dentro de la retención    | Replicar DDL ni evitar que dos nodos generen la misma clave                    |
+| Se garantiza                                                                     | No se garantiza                                                                                     |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| La convergencia: todos los nodos terminan con las mismas filas                   | Conservar en la fila dos modificaciones concurrentes: una prevalece y la otra se guarda aparte      |
+| Que un nodo no vuelva a un valor que ya había reemplazado                        | Los límites de la transacción de origen: los cambios se aplican en grupos                           |
+| Que la captura no agregue conflictos de actualización a la aplicación            | Que la aplicación nunca deba esperar: el replicador es un escritor más                              |
+| La recuperación tras restaurar una copia de seguridad dentro de la retención     | La replicación de DDL ni la prevención de claves idénticas generadas en dos nodos                   |
 
-Tras una restauración se garantiza el resultado final, no cada paso intermedio; lo editado después del backup que nunca salió del
-nodo se pierde, como en cualquier restauración. Además:
+Tras una restauración se garantiza el resultado final, no cada estado intermedio. Las modificaciones posteriores a la copia de seguridad que
+nunca salieron del nodo se pierden, como en cualquier restauración. Además:
 
-- cada tabla necesita una clave primaria, o columnas únicas declaradas, de un tipo exacto;
-- un trigger de negocio que altera la misma fila que se aplica no se advierte y puede dejar nodos distintos; `init-db` los busca;
-- un solo proceso atiende los enlaces entre dos nodos, y los reconoce por su nombre en la configuración;
-- si un nodo borra un padre y otro le agrega hijos, el padre vuelve: se prefiere no perder datos;
-- un enlace que lleva solo algunas columnas rompe «misma versión, mismo contenido» si el destino reenvía esa tabla con otras.
+- cada tabla requiere una clave primaria, o columnas únicas declaradas en la configuración, de un tipo de datos exacto;
+- un trigger de negocio que altera la misma fila que se está aplicando no se detecta durante la replicación y puede producir divergencias
+  entre nodos; `init-db` los identifica;
+- un solo proceso atiende los enlaces entre dos nodos, a los que reconoce por su nombre en la configuración;
+- si un nodo elimina una fila padre y otro le agrega filas hija, la fila padre se restituye: se da prioridad a no perder datos;
+- un enlace que replica solo algunas columnas invalida la propiedad «misma versión, mismo contenido» si el destino reenvía esa tabla con un
+  conjunto de columnas distinto.
 
 ## 6. Evaluación
 
-Resultados del 23 de diciembre de 2026, con Firebird 3.0.14, 4.0.7 y 5.0.4, todo en una misma máquina con Windows 11.
+Resultados del 23 de diciembre de 2026, con Firebird 3.0.14, 4.0.7 y 5.0.4, en un único equipo con Windows 11.
 
 ### 6.1 Modelo del algoritmo
 
-`tests/model.cpp` simula de 2 a 5 nodos con topologías al azar, relojes corridos, mensajes demorados, fallos, purgas y
-restauraciones. Al final exige las mismas filas en todos los nodos, ninguna causalidad perdida y ninguna versión con dos contenidos. También corre
-con cada regla quitada, para comprobar que la regla hace falta y que el modelo lo notaría.
+`tests/model.cpp` simula de 2 a 5 nodos con topologías aleatorias, relojes desfasados, mensajes demorados, fallos, purgas y restauraciones. Al
+finalizar exige que todos los nodos tengan las mismas filas, que no se haya violado la causalidad y que ninguna versión corresponda a dos
+contenidos. También se ejecuta suprimiendo cada regla por separado, para comprobar que la regla es necesaria y que el modelo detecta su
+ausencia.
 
-Con todas las reglas, **0 fallos en 450.000 corridas**: 150.000 sin restauraciones, 150.000 con backups recientes y 150.000 con backups
-más viejos que la retención. Las 16 variantes a las que les falta una regla se detectan:
+Con todas las reglas se obtuvieron **0 fallos en 450.000 ejecuciones**: 150.000 sin restauraciones, 150.000 con copias de seguridad recientes
+y 150.000 con copias más antiguas que el período de retención. El modelo detecta las 16 variantes a las que les falta una regla:
 
-| Regla que se quita                              | Fallos en 150.000 |
-| ----------------------------------------------- | ----------------- |
-| No enviar filas con ediciones sin numerar       | 125.287           |
-| Mirar ediciones sin numerar antes de aplicar    | 106.493           |
-| La versión manda sobre la prioridad de nodo     | 96.568            |
-| Purgar solo con confirmación de los vecinos     | 76.823            |
-| Releer todas las versiones después de conciliar | 14.924            |
-| `versión anterior + 1`                          | 4.154             |
-| Purgar solo tras consumir lo entrante           | 2.045             |
-| Conciliar con la menor versión posible          | 957               |
-| Detectar restauraciones                         | 888               |
-| Copiar las filas con sus versiones              | 93                |
-| Respetar lo ya olvidado al conciliar            | 28                |
-| No suponer que el autor conserva lo suyo        | 24                |
-| Anotar las filas salteadas                      | 10                |
-| Avisar a los otros vecinos tras una copia       | 8                 |
-| Recordar el lote visto, no el aplicado          | 4                 |
-| Numerar lo restaurado antes de conciliar        | 1                 |
+| Regla suprimida                                                       | Fallos en 150.000 |
+| --------------------------------------------------------------------- | ----------------- |
+| No enviar filas con modificaciones sin numerar                        | 125.287           |
+| Comprobar si hay modificaciones sin numerar antes de aplicar          | 106.493           |
+| Dar precedencia a la versión sobre la prioridad de nodo               | 96.568            |
+| Purgar solo con la confirmación de los vecinos                        | 76.823            |
+| Releer todas las versiones después de conciliar                       | 14.924            |
+| `versión anterior + 1`                                                | 4.154             |
+| Purgar solo después de procesar los cambios entrantes                 | 2.045             |
+| Conciliar con la menor versión posible                                | 957               |
+| Detectar restauraciones                                               | 888               |
+| Copiar las filas con sus versiones                                    | 93                |
+| Tener en cuenta lo ya purgado al conciliar                            | 28                |
+| No suponer que el autor de un cambio aún lo conserva                  | 24                |
+| Registrar las filas omitidas                                          | 10                |
+| Notificar a los demás vecinos después de una copia                    | 8                 |
+| Conservar el último lote observado, no el último aplicado             | 4                 |
+| Numerar los cambios del nodo restaurado antes de conciliar            | 1                 |
 
-Las últimas son las más importantes: en producción aparecerían rara vez y sin explicación.
+Las últimas son las más importantes: en producción, los errores correspondientes aparecerían de forma esporádica y sin causa aparente.
 
-### 6.2 Resistencia
+### 6.2 Resistencia ante fallos inducidos
 
-`tests/soak-mixed.ps1` arma un anillo con Firebird 3, 4, 5 y 5 bajo una carga que choca a propósito, con rollbacks y transacciones
-largas. Mientras tanto mata sin aviso al replicador y a los servidores, y restaura un backup viejo de un nodo.
+`tests/soak-mixed.ps1` configura un anillo de cuatro nodos (Firebird 3, 4, 5 y 5) con una carga diseñada para generar conflictos, que incluye
+transacciones revertidas y transacciones prolongadas. Durante la ejecución, la prueba termina de forma abrupta el proceso del replicador y los
+procesos de Firebird, y restaura una copia de seguridad antigua de uno de los nodos.
 
-| Corridas | Duración total | Transacciones | Muertes del replicador | Muertes de servidores | Backups restaurados | Resultado                        |
-| -------- | -------------- | ------------- | ---------------------- | --------------------- | ------------------- | -------------------------------- |
-| 4        | 26 min         | 62.560        | 35                     | 13                    | 4 (FB 3, 4 y 5)     | Los cuatro nodos iguales, siempre |
+| Ejecuciones | Duración total | Transacciones | Terminaciones forzadas del replicador | Terminaciones forzadas de Firebird | Copias de seguridad restauradas | Resultado                                   |
+| ----------- | -------------- | ------------- | ------------------------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------- |
+| 4           | 26 min         | 62.560        | 35                                    | 13                                 | 4 (FB 3, 4 y 5)                 | Los cuatro nodos iguales en todos los casos |
+
+Las terminaciones forzadas son interrupciones provocadas por la prueba, no fallos espontáneos de los programas.
 
 ### 6.3 Datos reales
 
-Sobre copias de una base de producción de 40 tablas se replicó FB3 ↔ FB5 y FB5 ↔ una base vacía. Las 34 tablas con clave primaria
-terminaron iguales en los tres nodos después de la copia inicial, de ediciones que chocaban en todos ellos, de 1.281 borrados y de matar
-el proceso a mitad de los cambios. Las otras 6 se informaron al configurar.
+Con copias de una base de datos de producción de 40 tablas se replicó entre Firebird 3 y Firebird 5, y entre Firebird 5 y una base de datos
+vacía. Las 34 tablas con clave primaria quedaron iguales en los tres nodos después de la copia inicial, de modificaciones en conflicto en todos
+ellos, de 1.281 eliminaciones y de la terminación forzada del proceso mientras aplicaba cambios. Las otras 6 se informaron durante la
+configuración.
 
-También se probó una base de producción de 116 tablas y 28 millones de filas, con Firebird 5. Una de las tablas no tiene clave primaria y quedó afuera.
+También se utilizó una base de datos de producción de 116 tablas y 28 millones de filas, con Firebird 5. Una de las tablas no tiene clave
+primaria y quedó excluida.
 
-| Paso                                                 | Tiempo   | Memoria | Resultado                                         |
-| ---------------------------------------------------- | -------- | ------- | ------------------------------------------------- |
-| Conciliar dos copias iguales                         | 5 min 44 s | 22 MB   | Sin diferencias                                   |
-| Ediciones cruzadas en 44 tablas (63.138 versiones)   | 23 s     | 37 MB   | 20.921 conflictos guardados; 115 tablas iguales   |
-| Copiar todo a una base vacía                         | 47 min   | 41 MB   | 114 tablas iguales y una distinta                 |
+| Operación                                                      | Tiempo     | Memoria | Resultado                                          |
+| -------------------------------------------------------------- | ---------- | ------- | -------------------------------------------------- |
+| Conciliación de dos copias iguales                             | 5 min 44 s | 22 MB   | Sin diferencias                                    |
+| Modificaciones cruzadas en 44 tablas (63.138 versiones)        | 23 s       | 37 MB   | 20.921 conflictos registrados; 115 tablas iguales  |
+| Copia completa a una base de datos vacía                       | 47 min     | 41 MB   | 114 tablas iguales y una distinta                  |
 
-La tabla distinta tiene un trigger de la aplicación que reescribe la fecha y el usuario de cada fila que entra. `init-db` lo había advertido.
+La tabla distinta tiene un trigger de la aplicación que reescribe la fecha y el usuario de cada fila insertada. `init-db` lo había advertido.
 
 ### 6.4 Rendimiento
 
-Malla completa, un servidor Firebird 5 por nodo, 20.000 filas de una tabla angosta (`tests/bench-multinode.ps1`). Cada fila cuenta una
-vez por destino.
+Malla completa, con un servidor Firebird 5 por nodo y 20.000 filas de una tabla con pocas columnas (`tests/bench-multinode.ps1`). Cada fila se
+contabiliza una vez por destino.
 
 | Nodos / enlaces | Copia (filas/s) | Cambios (filas/s) | Escritura simultánea (filas/s) | Latencia mediana / máxima | Memoria |
 | --------------- | --------------- | ----------------- | ------------------------------ | ------------------------- | ------- |
@@ -251,49 +264,50 @@ vez por destino.
 | 3 / 6           | 22.244          | 11.157            | 11.402                         | 7 / 16 ms                 | 98 MB   |
 | 4 / 12          | 26.363          | 18.189            | 10.369                         | 7 / 33 ms                 | 157 MB  |
 
-En reposo usó entre 0,1 y 0,6 % de CPU. Son pocas corridas en una sola máquina y sin red de por medio: conviene leerlas como órdenes de
-magnitud.
+En reposo, el consumo fue de entre 0,1 y 0,6 % de CPU. Se trata de pocas ejecuciones en un solo equipo y sin red intermedia, por lo que los
+valores deben interpretarse como órdenes de magnitud.
 
-### 6.5 Cuánto le cuesta el trigger a la aplicación
+### 6.5 Sobrecarga del trigger de captura
 
-`tests/bench-trigger.ps1` ejecuta las mismas sentencias con el trigger inactivo y activo, dentro del servidor, sobre una tabla de 10 columnas con
-clave primaria y dos índices. Microsegundos por fila, mediana de 5 vueltas:
+`tests/bench-trigger.ps1` ejecuta las mismas sentencias con el trigger inactivo y activo, dentro del servidor, sobre una tabla de 10 columnas
+con clave primaria y dos índices. Los valores son microsegundos por fila, mediana de 5 repeticiones:
 
-| Trabajo                          | FB 5: sin → con | FB 4: sin → con | FB 3: sin → con |
-| -------------------------------- | --------------- | --------------- | --------------- |
-| Altas, una transacción           | 11 → 24         | 12 → 25         | 12 → 24         |
-| Cambios, una transacción         | 7 → 20          | 7 → 21          | 7 → 21          |
-| Bajas, una transacción           | 4 → 18          | 4 → 17          | 4 → 17          |
-| Cambios, una transacción por fila | 413 → 723      | 352 → 806       | 313 → 653       |
+| Operación                               | FB 5: sin → con | FB 4: sin → con | FB 3: sin → con |
+| --------------------------------------- | --------------- | --------------- | --------------- |
+| Inserción, una transacción              | 11 → 24         | 12 → 25         | 12 → 24         |
+| Actualización, una transacción          | 7 → 20          | 7 → 21          | 7 → 21          |
+| Eliminación, una transacción            | 4 → 18          | 4 → 17          | 4 → 17          |
+| Actualización, una transacción por fila | 413 → 723       | 352 → 806       | 313 → 653       |
 
-Cada fila escrita cuesta **unos 13 µs más**. En trabajos masivos dentro del servidor, que casi no hacen otra cosa, eso duplica o triplica el tiempo. En
-transacciones muy cortas pesa la confirmación, que tiene más páginas para escribir en disco: **de 0,3 a 0,5 ms más**. Una aplicación que manda
-sus sentencias de a una por la red también paga la ida y vuelta, así que en proporción lo nota menos.
+Cada fila escrita tiene un costo adicional de **unos 13 µs**. En procesos masivos ejecutados dentro del servidor, que casi no realizan otro
+trabajo, el tiempo total se multiplica por un factor de entre 2 y 4,5. En transacciones muy cortas predomina el costo de la confirmación, que debe
+escribir más páginas en disco: **entre 0,3 y 0,5 ms adicionales**. En una aplicación que envía sus sentencias de una en una por la red, a esos
+tiempos se suma la latencia de cada viaje de ida y vuelta, por lo que el aumento relativo es menor.
 
-### 6.6 Lo que falta comprobar
+### 6.6 Verificaciones pendientes
 
-- Una semana continua de carga, y la purga con datos que de verdad superen los 30 días.
-- Un corte de energía: matar procesos no prueba el disco ni su caché.
-- El rendimiento entre máquinas distintas.
-- El modelo no incluye claves foráneas ni valores únicos; esos casos solo tienen pruebas sobre Firebird.
+- Una semana de carga continua, y la purga con datos que superen efectivamente los 30 días.
+- Un corte del suministro eléctrico: terminar los procesos no pone a prueba el disco ni su caché.
+- El rendimiento entre equipos distintos.
+- El modelo no incluye claves foráneas ni restricciones de unicidad; esos casos solo se prueban directamente sobre Firebird.
 
 ## 7. Alternativas consideradas
 
-| Alternativa                                      | Por qué no                                                                              |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Que el trigger escriba la versión                | Agrega una fila compartida, y con ella errores nuevos en la aplicación                  |
-| Numerar en un trigger `ON TRANSACTION COMMIT`    | Obliga a confirmar de a una transacción                                                 |
-| Número de confirmación de Firebird               | No existe en FB3                                                                        |
-| Plugin de replicación del servidor               | Corre dentro del servidor, donde un error lo detendría, y no existe en FB3              |
-| Una bandeja de salida por enlace                 | Multiplica las escrituras por la cantidad de enlaces; alcanza con un lote y un cursor   |
-| Vector de versiones por nodo                     | Crece con los nodos; la versión base alcanza para detectar los conflictos               |
+| Alternativa                                      | Motivo del descarte                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Que el trigger escriba la versión                | Introduce una fila compartida y, con ella, errores nuevos en la aplicación                         |
+| Numerar en un trigger `ON TRANSACTION COMMIT`    | Obliga a confirmar las transacciones de una en una                                                 |
+| Número de confirmación de Firebird               | No existe en Firebird 3                                                                            |
+| Plugin de replicación del servidor               | Se ejecuta dentro del servidor, donde un error podría detenerlo, y no existe en Firebird 3         |
+| Una cola de salida por enlace                    | Multiplica las escrituras por la cantidad de enlaces; basta con un lote y un cursor                |
+| Vector de versiones por nodo                     | Crece con la cantidad de nodos; la versión base es suficiente para detectar los conflictos         |
 
 ## 8. Conclusión
 
-Separar la anotación, que hace la aplicación, de la numeración, que hace el replicador, elimina el problema del orden de confirmación
-en lugar de administrarlo. Con filas versionadas, reenviar, reintentar, incorporar un nodo y recuperarse de un backup dejan de ser casos
-especiales: todos consisten en comparar versiones. El precio es explícito: se conserva una sola de dos ediciones simultáneas y no se
-preserva la transacción de origen. Queda como trabajo futuro versionar por columna en las tablas que lo necesiten.
+Separar la captura, que realiza la aplicación, de la numeración, que realiza el replicador, elimina el problema del orden de confirmación en
+lugar de administrarlo. Con filas versionadas, reenviar, reintentar, incorporar un nodo y recuperarse de una restauración dejan de ser casos
+especiales: todos se reducen a comparar versiones. El costo es explícito: de dos modificaciones concurrentes solo una permanece en la fila, y
+no se preserva la transacción de origen. Como trabajo futuro queda el versionado por columna para las tablas que lo requieran.
 
-El funcionamiento detallado está en [How PetrelMesh works](architecture.md); la puesta en marcha, en
-[Installation and operations](installation-and-operations.md).
+El funcionamiento detallado se describe en [How PetrelMesh works](architecture.md), y la puesta en marcha, en
+[Installation and operations](installation-and-operations.md) (ambos en inglés).

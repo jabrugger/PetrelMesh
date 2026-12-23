@@ -218,9 +218,11 @@ The last ones are the most important: in production they would appear rarely and
 `tests/soak-mixed.ps1` sets up a ring with Firebird 3, 4, 5 and 5 under a load that collides on purpose, with rollbacks and long
 transactions. Meanwhile it kills the replicator and the servers without warning, and restores an old backup of a node.
 
-| Runs | Total time | Transactions | Replicator killed | Servers killed | Backups restored | Result                       |
-| ---- | ---------- | ------------ | ----------------- | -------------- | ---------------- | ---------------------------- |
-| 4    | 26 min     | 62,560       | 35                | 13             | 4 (FB 3, 4 and 5) | All four nodes equal, always |
+| Runs | Total time | Transactions | Forced terminations of the replicator | Forced terminations of Firebird | Backups restored  | Result                       |
+| ---- | ---------- | ------------ | ------------------------------------- | ------------------------------- | ----------------- | ---------------------------- |
+| 4    | 26 min     | 62,560       | 35                                    | 13                              | 4 (FB 3, 4 and 5) | All four nodes equal, always |
+
+The forced terminations are caused by the test; they are not failures of the programs.
 
 ### 6.3 Real data
 
@@ -263,7 +265,7 @@ primary key and two indexes. Microseconds per row, median of 5 rounds:
 | Delete, one transaction        | 4 → 18               | 4 → 17               | 4 → 17               |
 | Update, a transaction per row  | 413 → 723            | 352 → 806            | 313 → 653            |
 
-Each written row costs **about 13 µs more**. In massive work inside the server, which does little else, that doubles or triples the time. In very
+Each written row costs **about 13 µs more**. In massive work inside the server, which does little else, that multiplies the time by 2 to 4.5. In very
 short transactions what weighs is the commit, which has more pages to write to disk: **0.3 to 0.5 ms more**. An application that sends its
 statements one by one over the network also pays the round trips, so it notices proportionally less.
 

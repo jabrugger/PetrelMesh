@@ -34,7 +34,8 @@ It includes a web panel with configurator, in English and Spanish, a REST API, a
 
 ### What it does not do
 
-- The command line and its error messages are in Spanish for now. The web panel is in both languages.
+- The languages are mixed for now: the commands answer in Spanish, and the configuration errors and the log are in English. The web panel is
+  complete in both.
 - When two nodes edit the same row at the same time, one edit stays; it does not merge columns.
 - It does not replicate `CREATE`, `ALTER` or `DROP`: changes of structure are made in each node.
 - It does not prevent two nodes from generating the same key: use a different range or step in each one (`petrelmesh audit-sequences` checks it).

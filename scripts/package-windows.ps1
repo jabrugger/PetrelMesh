@@ -24,6 +24,20 @@ if (-not (Test-Path $exeCore) -or -not (Test-Path $exeTray)) {
     exit 1
 }
 
+# The programs have to start in a computer without compilers: only with what Windows brings.
+$foreign = 'libgcc|libstdc\+\+|libwinpthread|vcruntime|msvcp'
+foreach ($exe in $exeCore, $exeTray) {
+    if ([System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe)) -match "(?i)($foreign)[\w-]*\.dll") {
+        throw "'$exe' necesita $($Matches[0]), que no viene con Windows. Compila con Visual Studio."
+    }
+}
+$savedPath = $env:PATH
+try {
+    $env:PATH = "$env:SystemRoot\System32"
+    $reported = & $exeCore --version
+    if ($LASTEXITCODE -ne 0 -or $reported -notmatch '^petrelmesh \d') { throw "'$exeCore' no arranca (codigo $LASTEXITCODE)." }
+} finally { $env:PATH = $savedPath }
+
 $zipName = if ([string]::IsNullOrWhiteSpace($Version)) {
     "petrelmesh-windows-x64.zip"
 } else {
