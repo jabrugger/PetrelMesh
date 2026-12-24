@@ -31,7 +31,7 @@ The [example file](../config/petrelmesh.example.toml) shows every option in plac
 | `port` | `8090` | TCP port (`0` takes a free one). |
 | `auth_token` | `""` | Bearer token for `/api/*`. Accepts `env:NAME`. |
 | `public_url` | `""` | Address that browsers use when there is a proxy in front, for example `"https://panel.example.com"`. Without it the panel rejects those requests. Requires `auth_token`. |
-| `language` | `"auto"` | Language of the panel and of the Windows tray icon: `"auto"`, `"en"` or `"es"`. |
+| `language` | `"auto"` | Language of the commands and their errors, the panel and the Windows tray icon: `"en"`, `"es"` or `"auto"`, which follows the one of the system (of the browser, in the panel). The log is always in English, and the errors of Firebird stay as the server sends them. |
 
 ---
 

@@ -1,6 +1,7 @@
 #include "fb/fb_values.hpp"
 #include "fb/fb_library.hpp"
 #include "core/json.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -19,8 +20,7 @@ std::string fit_text_or_throw(const std::string& s, unsigned max_len, const char
     size_t end = s.size();
     while (end > max_len && s[end - 1] == ' ') --end;
     if (end <= max_len) return s.substr(0, end);
-    throw std::runtime_error(std::string("Value too long for destination ") + what + "(" + std::to_string(max_len) +
-                             " bytes): " + std::to_string(s.size()) + " bytes would be truncated");
+    throw std::runtime_error(msg("Value too long for destination {}({} bytes): {} bytes would be truncated", what, max_len, s.size()));
 }
 
 namespace {
@@ -81,14 +81,14 @@ int64_t parse_scaled_int(const std::string& s, int scale) {
         size_t pos = 0;
         int64_t v = std::stoll(t, &pos);
         if (pos != t.size()) {
-            throw std::invalid_argument("Invalid integer literal: '" + s + "'");
+            throw std::invalid_argument(msg("Invalid integer literal: '{}'", s));
         }
         return v;
     }
 
     int dec = -scale;
     if (dec > 18) {
-        throw std::overflow_error("NUMERIC scale exceeds 18: " + std::to_string(dec));
+        throw std::overflow_error(msg("NUMERIC scale exceeds 18: {}", dec));
     }
 
     bool neg = false;
@@ -104,7 +104,7 @@ int64_t parse_scaled_int(const std::string& s, int scale) {
         char c = t[i];
         if (c == '.') {
             if (seen_dot) {
-                throw std::invalid_argument("Invalid NUMERIC literal (multiple decimal points): '" + s + "'");
+                throw std::invalid_argument(msg("Invalid NUMERIC literal (multiple decimal points): '{}'", s));
             }
             seen_dot = true;
         } else if (c >= '0' && c <= '9') {
@@ -112,17 +112,17 @@ int64_t parse_scaled_int(const std::string& s, int scale) {
             if (seen_dot) frac_part.push_back(c);
             else int_part.push_back(c);
         } else {
-            throw std::invalid_argument("Invalid character in NUMERIC literal: '" + s + "'");
+            throw std::invalid_argument(msg("Invalid character in NUMERIC literal: '{}'", s));
         }
     }
     if (digit_count == 0) {
-        throw std::invalid_argument("NUMERIC literal has no digits: '" + s + "'");
+        throw std::invalid_argument(msg("NUMERIC literal has no digits: '{}'", s));
     }
 
     if (static_cast<int>(frac_part.size()) > dec) {
         for (size_t k = static_cast<size_t>(dec); k < frac_part.size(); ++k) {
             if (frac_part[k] != '0') {
-                throw std::runtime_error("NUMERIC precision loss for literal '" + s + "' at scale " + std::to_string(dec));
+                throw std::runtime_error(msg("NUMERIC precision loss for literal '{}' at scale {}", s, dec));
             }
         }
         frac_part.resize(static_cast<size_t>(dec));
@@ -133,7 +133,7 @@ int64_t parse_scaled_int(const std::string& s, int scale) {
     for (char c : int_part) {
         uint64_t d = static_cast<uint64_t>(c - '0');
         if (uiv > (std::numeric_limits<uint64_t>::max() - d) / 10ULL) {
-            throw std::overflow_error("NUMERIC integer overflow for literal: '" + s + "'");
+            throw std::overflow_error(msg("NUMERIC integer overflow for literal: '{}'", s));
         }
         uiv = uiv * 10ULL + d;
     }
@@ -144,13 +144,13 @@ int64_t parse_scaled_int(const std::string& s, int scale) {
 
     uint64_t uf = static_cast<uint64_t>(pow10_i64(dec));
     if (uiv > (std::numeric_limits<uint64_t>::max() - ufv) / uf) {
-        throw std::overflow_error("NUMERIC scaled overflow for literal: '" + s + "'");
+        throw std::overflow_error(msg("NUMERIC scaled overflow for literal: '{}'", s));
     }
     uint64_t mag = uiv * uf + ufv;
     uint64_t max_mag = neg ? (static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1ULL)
                            : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
     if (mag > max_mag) {
-        throw std::overflow_error("NUMERIC overflow for literal: '" + s + "'");
+        throw std::overflow_error(msg("NUMERIC overflow for literal: '{}'", s));
     }
     if (neg) {
         if (mag == max_mag) return std::numeric_limits<int64_t>::min();
@@ -164,7 +164,7 @@ void parse_date_parts(const std::string& s, unsigned& y, unsigned& m, unsigned& 
     if (std::sscanf(s.c_str(), "%u-%u-%u", &y, &m, &d) == 3) return;
     if (std::sscanf(s.c_str(), "%u.%u.%u", &d, &m, &y) == 3) return;
     if (std::sscanf(s.c_str(), "%u/%u/%u", &d, &m, &y) == 3) return;
-    throw std::runtime_error("Invalid DATE literal: " + s);
+    throw std::runtime_error(msg("Invalid DATE literal: {}", s));
 }
 
 void parse_time_parts(const std::string& s, unsigned& h, unsigned& mi, unsigned& sec, unsigned& frac) {
@@ -173,7 +173,7 @@ void parse_time_parts(const std::string& s, unsigned& h, unsigned& mi, unsigned&
     int n = std::sscanf(s.c_str(), "%u:%u:%u.%15[0-9]", &h, &mi, &sec, frac_buf);
     if (n < 3) {
         if (std::sscanf(s.c_str(), "%u:%u:%u", &h, &mi, &sec) < 2) {
-            throw std::runtime_error("Invalid TIME literal: " + s);
+            throw std::runtime_error(msg("Invalid TIME literal: {}", s));
         }
         return;
     }
@@ -411,7 +411,7 @@ ColumnValue read_message_value(
             break;
         }
         default: {
-            throw std::runtime_error("Unsupported Firebird SQL type: " + std::to_string(sql_type));
+            throw std::runtime_error(msg("Unsupported Firebird SQL type: {}", sql_type));
         }
     }
     return val;
@@ -456,8 +456,8 @@ void write_message_value(
         if (dst_scale - src_scale > 18) throw std::runtime_error("NUMERIC rescale precision loss");
         const int64_t d = pow10_i64(dst_scale - src_scale);
         if (v % d != 0) {
-            throw std::runtime_error("NUMERIC precision loss: destination scale " + std::to_string(-dst_scale) +
-                                     " is smaller than source scale " + std::to_string(-src_scale));
+            throw std::runtime_error(msg("NUMERIC precision loss: destination scale {} is smaller than source scale {}",
+                                         -dst_scale, -src_scale));
         }
         return v / d;
     };
@@ -469,7 +469,7 @@ void write_message_value(
             return static_cast<int64_t>(std::llround(val.double_val * pow10_i64(dst_scale < 0 ? -dst_scale : 0)));
         }
         if (val.kind == ColumnValue::Kind::Boolean) return val.bool_val ? 1 : 0;
-        throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to integer");
+        throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "integer"));
     };
 
     if (val.kind == ColumnValue::Kind::Text) {
@@ -485,7 +485,7 @@ void write_message_value(
         case SQL_SHORT: {
             int64_t raw = to_scaled_i64();
             if (raw < std::numeric_limits<int16_t>::min() || raw > std::numeric_limits<int16_t>::max()) {
-                throw std::runtime_error("Integer overflow converting value to SMALLINT: " + std::to_string(raw));
+                throw std::runtime_error(msg("Integer overflow converting value to SMALLINT: {}", raw));
             }
             int16_t v = static_cast<int16_t>(raw);
             std::memcpy(ptr, &v, sizeof(v));
@@ -494,7 +494,7 @@ void write_message_value(
         case SQL_LONG: {
             int64_t raw = to_scaled_i64();
             if (raw < std::numeric_limits<int32_t>::min() || raw > std::numeric_limits<int32_t>::max()) {
-                throw std::runtime_error("Integer overflow converting value to INTEGER: " + std::to_string(raw));
+                throw std::runtime_error(msg("Integer overflow converting value to INTEGER: {}", raw));
             }
             int32_t v = static_cast<int32_t>(raw);
             std::memcpy(ptr, &v, sizeof(v));
@@ -507,7 +507,7 @@ void write_message_value(
         }
         case SQL_INT128: {
             if (val.kind != ColumnValue::Kind::Int128) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to INT128");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "INT128"));
             }
             std::memcpy(ptr, val.raw16.data(), 16);
             break;
@@ -520,7 +520,7 @@ void write_message_value(
             } else if (val.kind == ColumnValue::Kind::Text) {
                 dv = std::stod(val.str_val);
             } else {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to FLOAT");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "FLOAT"));
             }
             float v = static_cast<float>(dv);
             std::memcpy(ptr, &v, sizeof(v));
@@ -534,7 +534,7 @@ void write_message_value(
             } else if (val.kind == ColumnValue::Kind::Text) {
                 v = std::stod(val.str_val);
             } else {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to DOUBLE");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "DOUBLE"));
             }
             std::memcpy(ptr, &v, sizeof(v));
             break;
@@ -552,9 +552,9 @@ void write_message_value(
                 for (auto& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                 if (s == "1" || s == "TRUE" || s == "T" || s == "Y") bval = true;
                 else if (s == "0" || s == "FALSE" || s == "F" || s == "N") bval = false;
-                else throw std::runtime_error("Invalid boolean text value: '" + val.str_val + "'");
+                else throw std::runtime_error(msg("Invalid boolean text value: '{}'", val.str_val));
             } else {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to BOOLEAN");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "BOOLEAN"));
             }
             *ptr = bval ? 1 : 0;
             break;
@@ -579,7 +579,7 @@ void write_message_value(
             if (val.kind != ColumnValue::Kind::Date &&
                 val.kind != ColumnValue::Kind::Timestamp &&
                 val.kind != ColumnValue::Kind::TimestampTz) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to DATE");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "DATE"));
             }
             ISC_DATE d = util->encodeDate(val.year, val.month, val.day);
             std::memcpy(ptr, &d, sizeof(d));
@@ -590,7 +590,7 @@ void write_message_value(
                 val.kind != ColumnValue::Kind::TimeTz &&
                 val.kind != ColumnValue::Kind::Timestamp &&
                 val.kind != ColumnValue::Kind::TimestampTz) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to TIME");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "TIME"));
             }
             ISC_TIME t = util->encodeTime(val.hour, val.minute, val.second, val.fractions);
             std::memcpy(ptr, &t, sizeof(t));
@@ -600,7 +600,7 @@ void write_message_value(
             if (val.kind != ColumnValue::Kind::Timestamp &&
                 val.kind != ColumnValue::Kind::TimestampTz &&
                 val.kind != ColumnValue::Kind::Date) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to TIMESTAMP");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "TIMESTAMP"));
             }
             ISC_TIMESTAMP ts{};
             ts.timestamp_date = util->encodeDate(val.year, val.month, val.day);
@@ -613,7 +613,7 @@ void write_message_value(
             if (val.kind != ColumnValue::Kind::TimeTz &&
                 val.kind != ColumnValue::Kind::Time &&
                 val.kind != ColumnValue::Kind::TimestampTz) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to TIME WITH TIME ZONE");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "TIME WITH TIME ZONE"));
             }
             ISC_TIME_TZ ttz{};
             ttz.utc_time = util->encodeTime(val.hour, val.minute, val.second, val.fractions);
@@ -625,7 +625,7 @@ void write_message_value(
         case SQL_TIMESTAMP_TZ_EX: {
             if (val.kind != ColumnValue::Kind::TimestampTz &&
                 val.kind != ColumnValue::Kind::Timestamp) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to TIMESTAMP WITH TIME ZONE");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "TIMESTAMP WITH TIME ZONE"));
             }
             ISC_TIMESTAMP_TZ tstz{};
             tstz.utc_timestamp.timestamp_date = util->encodeDate(val.year, val.month, val.day);
@@ -636,14 +636,14 @@ void write_message_value(
         }
         case SQL_DEC16: {
             if (val.kind != ColumnValue::Kind::Dec16) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to DECFLOAT(16)");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "DECFLOAT(16)"));
             }
             std::memcpy(ptr, val.raw16.data(), 8);
             break;
         }
         case SQL_DEC34: {
             if (val.kind != ColumnValue::Kind::Dec34) {
-                throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to DECFLOAT(34)");
+                throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "DECFLOAT(34)"));
             }
             std::memcpy(ptr, val.raw16.data(), 16);
             break;
@@ -661,7 +661,7 @@ void write_message_value(
                     payload_ptr = reinterpret_cast<const uint8_t*>(val.str_val.data());
                     payload_size = val.str_val.size();
                 } else {
-                    throw std::runtime_error("Incompatible column conversion from " + std::string(column_kind_name(val.kind)) + " to BLOB");
+                    throw std::runtime_error(msg("Incompatible column conversion from {} to {}", column_kind_name(val.kind), "BLOB"));
                 }
                 const unsigned char text_write_bpb[] = {
                     isc_bpb_version1,
@@ -689,7 +689,7 @@ void write_message_value(
             break;
         }
         default:
-            throw std::runtime_error("Unsupported destination Firebird SQL type: " + std::to_string(sql_type));
+            throw std::runtime_error(msg("Unsupported destination Firebird SQL type: {}", sql_type));
     }
 }
 
@@ -721,7 +721,7 @@ void write_param_from_string(
         case SQL_SHORT: {
             int64_t val64 = parse_scaled_int(text, scale);
             if (val64 < std::numeric_limits<int16_t>::min() || val64 > std::numeric_limits<int16_t>::max()) {
-                throw std::overflow_error("SQL_SHORT overflow for value '" + text + "'");
+                throw std::overflow_error(msg("SQL_SHORT overflow for value '{}'", text));
             }
             int16_t v = static_cast<int16_t>(val64);
             std::memcpy(ptr, &v, sizeof(v));
@@ -730,7 +730,7 @@ void write_param_from_string(
         case SQL_LONG: {
             int64_t val64 = parse_scaled_int(text, scale);
             if (val64 < std::numeric_limits<int32_t>::min() || val64 > std::numeric_limits<int32_t>::max()) {
-                throw std::overflow_error("SQL_LONG overflow for value '" + text + "'");
+                throw std::overflow_error(msg("SQL_LONG overflow for value '{}'", text));
             }
             int32_t v = static_cast<int32_t>(val64);
             std::memcpy(ptr, &v, sizeof(v));
@@ -758,7 +758,7 @@ void write_param_from_string(
             for (auto& ch : bt) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
             if (bt == "1" || bt == "TRUE" || bt == "T" || bt == "Y") *ptr = 1;
             else if (bt == "0" || bt == "FALSE" || bt == "F" || bt == "N") *ptr = 0;
-            else throw std::invalid_argument("Invalid boolean parameter value: '" + text + "'");
+            else throw std::invalid_argument(msg("Invalid boolean parameter value: '{}'", text));
             break;
         }
         case SQL_TEXT: {
@@ -840,7 +840,7 @@ void write_param_from_string(
         }
         default: {
             // Fall back to string binding if unexpected type
-            throw std::runtime_error("Unsupported PK parameter SQL type: " + std::to_string(sql_type));
+            throw std::runtime_error(msg("Unsupported PK parameter SQL type: {}", sql_type));
         }
     }
 }
@@ -851,14 +851,14 @@ std::vector<std::pair<std::string, std::string>> parse_pk_json(
 {
     auto root = JsonValue::parse(pk_json);
     if (!root.is_object()) {
-        throw std::runtime_error("PK_JSON is not a JSON object: " + pk_json);
+        throw std::runtime_error(msg("PK_JSON is not a JSON object: {}", pk_json));
     }
     std::vector<std::pair<std::string, std::string>> result;
     result.reserve(pk_columns.size());
     for (const auto& col : pk_columns) {
         const JsonValue* v = root.find(col);
         if (!v) {
-            throw std::runtime_error("PK_JSON missing column '" + col + "' in: " + pk_json);
+            throw std::runtime_error(msg("PK_JSON missing column '{}' in: {}", col, pk_json));
         }
         result.emplace_back(col, v->as_string_or());
     }

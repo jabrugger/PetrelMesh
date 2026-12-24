@@ -110,7 +110,7 @@ try {
                 "GRANT ALL ON CLIENT TO APPUSER; GRANT ALL ON ORDERS TO APPUSER; GRANT ALL ON LINE TO APPUSER;`n" +
                 "GRANT ALL ON CLIENT TO REPLIC; GRANT ALL ON ORDERS TO REPLIC; GRANT ALL ON LINE TO REPLIC; COMMIT;") | Out-Null
     }
-    $cfg = "[general]", "gc_interval_sec = 5", "fbclient_path = '$Root\fb5\fbclient.dll'", "[web]", "enabled = false", "[logging]", 'level = "INFO"', "dir = '$base\log'"
+    $cfg = "[general]", "gc_interval_sec = 5", "fbclient_path = '$Root\fb5\fbclient.dll'", "[web]", "enabled = false", 'language = "en"', "[logging]", 'level = "INFO"', "dir = '$base\log'"
     foreach ($n in $nodes) {
         $cfg += '[[nodes]]', "id = `"$($n.id)`"", "database = '$($n.db)'", 'user = "REPLIC"', 'password = "bench_repl"', "sysdba_password = `"$pass`"",
                 "charset = `"$(if ($n.major -eq 3) { 'WIN1252' } else { 'UTF8' })`""
@@ -119,7 +119,7 @@ try {
         $cfg += '[[links]]', "id = `"$($l[0])-$($l[1])`"", "source = `"$($l[0])`"", "target = `"$($l[1])`"", 'poll_interval_ms = 500'
     } }
     Set-Content "$base\soak.toml" $cfg -Encoding utf8
-    $out = & $pm init-db --config "$base\soak.toml"; if ($LASTEXITCODE -or "$out" -match 'NO se replican|faltan permisos') { throw "init-db: $out" }
+    $out = & $pm init-db --config "$base\soak.toml"; if ($LASTEXITCODE -or "$out" -match 'do NOT replicate|lacks permissions|could not be checked') { throw "init-db: $out" }
 
     Start-Engine
     foreach ($n in $nodes) { foreach ($w in 1, 2) {

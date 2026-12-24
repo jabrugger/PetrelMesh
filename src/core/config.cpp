@@ -1,5 +1,6 @@
 #include "core/config.hpp"
 #include "core/logger.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -113,7 +114,7 @@ bool parse_toml_bool(const std::string& raw) {
     std::string s = trim(raw);
     if (s == "true") return true;
     if (s == "false") return false;
-    throw ConfigError("Invalid boolean value in TOML: " + s);
+    throw ConfigError(msg("Invalid boolean value in TOML: {}", s));
 }
 
 int parse_toml_int(const std::string& raw) {
@@ -123,20 +124,20 @@ int parse_toml_int(const std::string& raw) {
         size_t idx = 0;
         int val = std::stoi(s, &idx);
         if (idx != s.size()) {
-            throw ConfigError("Trailing characters in TOML integer: " + s);
+            throw ConfigError(msg("Trailing characters in TOML integer: {}", s));
         }
         return val;
     } catch (const ConfigError&) {
         throw;
     } catch (...) {
-        throw ConfigError("Invalid integer value in TOML: " + s);
+        throw ConfigError(msg("Invalid integer value in TOML: {}", s));
     }
 }
 
 std::vector<std::string> parse_toml_string_array(const std::string& raw) {
     std::string s = trim(raw);
     if (s.size() < 2 || s.front() != '[' || s.back() != ']') {
-        throw ConfigError("Invalid array value in TOML: " + s);
+        throw ConfigError(msg("Invalid array value in TOML: {}", s));
     }
     std::string inner = trim(s.substr(1, s.size() - 2));
     std::vector<std::string> result;
@@ -170,7 +171,7 @@ std::vector<std::string> parse_toml_string_array(const std::string& raw) {
 std::map<std::string, std::string> parse_toml_inline_map(const std::string& raw) {
     std::string s = trim(raw);
     if (s.size() < 2 || s.front() != '{' || s.back() != '}') {
-        throw ConfigError("Invalid inline table in TOML: " + s);
+        throw ConfigError(msg("Invalid inline table in TOML: {}", s));
     }
     std::string inner = trim(s.substr(1, s.size() - 2));
     std::map<std::string, std::string> result;
@@ -194,7 +195,7 @@ std::map<std::string, std::string> parse_toml_inline_map(const std::string& raw)
                 if (!pair_str.empty()) {
                     auto eq = pair_str.find('=');
                     if (eq == std::string::npos) {
-                        throw ConfigError("Missing '=' in inline table: " + pair_str);
+                        throw ConfigError(msg("Missing '=' in inline table: {}", pair_str));
                     }
                     std::string k = unescape_toml_string(pair_str.substr(0, eq));
                     std::string v = unescape_toml_string(pair_str.substr(eq + 1));
@@ -277,7 +278,7 @@ AppConfig parse_config_toml(const std::string& toml_text) {
                 }
                 cfg.links.back().tables.emplace_back();
             } else {
-                throw ConfigError("Unknown TOML array section: [[" + section + "]]");
+                throw ConfigError(msg("Unknown TOML array section: [[{}]]", section));
             }
             continue;
         }
@@ -285,14 +286,14 @@ AppConfig parse_config_toml(const std::string& toml_text) {
         if (clean.front() == '[' && clean.back() == ']') {
             section = trim(clean.substr(1, clean.size() - 2));
             if (section == "nodes" || section == "links" || section == "links.tables") {
-                throw ConfigError("Use array-of-tables syntax [[" + section + "]] instead of [" + section + "]");
+                throw ConfigError(msg("Use array-of-tables syntax [[{}]] instead of [{}]", section, section));
             }
             continue;
         }
 
         auto eq = clean.find('=');
         if (eq == std::string::npos) {
-            throw ConfigError("Expected key = value in TOML line: " + clean);
+            throw ConfigError(msg("Expected key = value in TOML line: {}", clean));
         }
         std::string key = trim(clean.substr(0, eq));
         std::string val = trim(clean.substr(eq + 1));
@@ -375,7 +376,7 @@ AppConfig parse_config_toml(const std::string& toml_text) {
             else if (key == "conflict") t.conflict = parse_conflict_policy(unescape_toml_string(val));
             else Logger::instance().warn("Config", "Unknown key '" + key + "' in [[links.tables]]");
         } else {
-            throw ConfigError("Property '" + key + "' outside recognized section [" + section + "]");
+            throw ConfigError(msg("Property '{}' outside recognized section [{}]", key, section));
         }
     }
 
@@ -451,9 +452,8 @@ void validate_config(const AppConfig& cfg) {
         }
     }
     if (cfg.web.enabled && cfg.web.auth_token.empty() && !is_loopback_host(cfg.web.host)) {
-        throw ConfigError("web.auth_token is required when web.host ('" +
-                          (cfg.web.host.empty() ? std::string("0.0.0.0") : cfg.web.host) +
-                          "') is non-loopback");
+        throw ConfigError(msg("web.auth_token is required when web.host ('{}') is non-loopback",
+                              (cfg.web.host.empty() ? std::string("0.0.0.0") : cfg.web.host)));
     }
     if (!cfg.web.public_url.empty()) {
         const std::string url = to_lower_ascii(cfg.web.public_url);
@@ -476,19 +476,19 @@ void validate_config(const AppConfig& cfg) {
             throw ConfigError("A [[nodes]] entry is missing 'id'");
         }
         if (n.id.size() > 32) {
-            throw ConfigError("Node id '" + n.id + "' exceeds the 32-character limit");
+            throw ConfigError(msg("Node id '{}' exceeds the 32-character limit", n.id));
         }
         if (!node_ids.insert(n.id).second) {
-            throw ConfigError("Duplicate node id: '" + n.id + "'");
+            throw ConfigError(msg("Duplicate node id: '{}'", n.id));
         }
         if (n.database.empty()) {
-            throw ConfigError("Node '" + n.id + "' is missing 'database'");
+            throw ConfigError(msg("Node '{}' is missing 'database'", n.id));
         }
         if (n.wire_crypt.find_first_of("\r\n") != std::string::npos) {
-            throw ConfigError("Node '" + n.id + "' wire_crypt cannot contain CR or LF characters");
+            throw ConfigError(msg("Node '{}' wire_crypt cannot contain CR or LF characters", n.id));
         }
         if (n.auth_client.find_first_of("\r\n") != std::string::npos) {
-            throw ConfigError("Node '" + n.id + "' auth_client cannot contain CR or LF characters");
+            throw ConfigError(msg("Node '{}' auth_client cannot contain CR or LF characters", n.id));
         }
     }
 
@@ -498,28 +498,28 @@ void validate_config(const AppConfig& cfg) {
             throw ConfigError("A [[links]] entry is missing 'id'");
         }
         if (l.id.size() > 64) {
-            throw ConfigError("Link id '" + l.id + "' exceeds the 64-character limit");
+            throw ConfigError(msg("Link id '{}' exceeds the 64-character limit", l.id));
         }
         if (!link_ids.insert(l.id).second) {
-            throw ConfigError("Duplicate link id: '" + l.id + "'");
+            throw ConfigError(msg("Duplicate link id: '{}'", l.id));
         }
         if (!cfg.find_node(l.source)) {
-            throw ConfigError("Link '" + l.id + "' references unknown source node '" + l.source + "'");
+            throw ConfigError(msg("Link '{}' references unknown source node '{}'", l.id, l.source));
         }
         if (!cfg.find_node(l.target)) {
-            throw ConfigError("Link '" + l.id + "' references unknown target node '" + l.target + "'");
+            throw ConfigError(msg("Link '{}' references unknown target node '{}'", l.id, l.target));
         }
         if (l.source == l.target) {
-            throw ConfigError("Link '" + l.id + "' source and target must be different nodes");
+            throw ConfigError(msg("Link '{}' source and target must be different nodes", l.id));
         }
         if (l.poll_interval_ms <= 0) {
-            throw ConfigError("Link '" + l.id + "' poll_interval_ms must be > 0");
+            throw ConfigError(msg("Link '{}' poll_interval_ms must be > 0", l.id));
         }
         if (l.batch_size <= 0) {
-            throw ConfigError("Link '" + l.id + "' batch_size must be > 0");
+            throw ConfigError(msg("Link '{}' batch_size must be > 0", l.id));
         }
         if (l.fk_max_depth < 0) {
-            throw ConfigError("Link '" + l.id + "' fk_max_depth must be >= 0");
+            throw ConfigError(msg("Link '{}' fk_max_depth must be >= 0", l.id));
         }
 
     }
@@ -528,23 +528,24 @@ void validate_config(const AppConfig& cfg) {
     for (const auto& l : cfg.links) {
         if (!l.enabled) continue;
         if (!directions.insert({l.source, l.target}).second) {
-            throw ConfigError("There is more than one enabled link from '" + l.source + "' to '" + l.target + "'");
+            throw ConfigError(msg("There is more than one enabled link from '{}' to '{}'", l.source, l.target));
         }
     }
     for (const auto& l : cfg.links) {
         if (!l.enabled) continue;
         const LinkConfig* back = find_reverse_link(cfg, l);
         if (back && l.conflict == ConflictPolicy::OneWay && back->conflict == ConflictPolicy::OneWay && l.id < back->id) {
-            throw ConfigError("Links '" + l.id + "' and '" + back->id + "' are both one_way: only one of them can send each table");
+            throw ConfigError(msg("Links '{}' and '{}' are both one_way: only one of them can send each table", l.id, back->id));
         }
         if (back && l.id < back->id && l.initial_sync != InitialSync::Ask && back->initial_sync != InitialSync::Ask &&
             (l.initial_sync == InitialSync::Replica || back->initial_sync == InitialSync::Replica)) {
-            throw ConfigError("Links '" + l.id + "' and '" + back->id + "' contradict each other on initial_sync: leave 'ask' in the one that does not decide");
+            throw ConfigError(msg("Links '{}' and '{}' contradict each other on initial_sync: leave 'ask' in the one that does not decide",
+                                  l.id, back->id));
         }
         for (const auto& r : l.tables) {
             const std::string target = r.target_table.empty() ? r.source_table : r.target_table;
             if (back && r.conflict == ConflictPolicy::OneWay && policy_of(*back, target) == ConflictPolicy::OneWay) {
-                throw ConfigError("Table " + r.source_table + " is one_way in both directions: links '" + l.id + "' and '" + back->id + "'");
+                throw ConfigError(msg("Table {} is one_way in both directions: links '{}' and '{}'", r.source_table, l.id, back->id));
             }
         }
         for (const auto& other : cfg.links) { // the source is not the only one that writes there
@@ -598,7 +599,7 @@ const LinkConfig* find_reverse_link(const AppConfig& cfg, const LinkConfig& link
 AppConfig load_config_toml(const std::string& file_path) {
     std::ifstream ifs(file_path, std::ios::binary);
     if (!ifs) {
-        throw ConfigError("Cannot open configuration file: " + file_path);
+        throw ConfigError(msg("Cannot open configuration file: {}", file_path));
     }
     std::ostringstream oss;
     oss << ifs.rdbuf();
@@ -744,12 +745,11 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
         }
         DWORD err = GetLastError();
         if (err != ERROR_FILE_EXISTS) {
-            throw ConfigError("Cannot create temporary configuration file '" + cand.string() +
-                              "' (Win32 error " + std::to_string(err) + ")");
+            throw ConfigError(msg("Cannot create temporary configuration file '{}' (Win32 error {})", cand.string(), err));
         }
     }
     if (h == INVALID_HANDLE_VALUE) {
-        throw ConfigError("Failed to allocate unique temporary configuration file for '" + file_path + "'");
+        throw ConfigError(msg("Failed to allocate unique temporary configuration file for '{}'", file_path));
     }
 
     size_t written = 0;
@@ -760,8 +760,7 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
             DWORD err = GetLastError();
             CloseHandle(h);
             fs::remove(tmp_path, ec);
-            throw ConfigError("Failed writing temporary configuration file '" + tmp_path.string() +
-                              "' (Win32 error " + std::to_string(err) + ")");
+            throw ConfigError(msg("Failed writing temporary configuration file '{}' (Win32 error {})", tmp_path.string(), err));
         }
         written += static_cast<size_t>(n);
     }
@@ -769,8 +768,7 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
         DWORD err = GetLastError();
         CloseHandle(h);
         fs::remove(tmp_path, ec);
-        throw ConfigError("Failed flushing temporary configuration file '" + tmp_path.string() +
-                          "' (Win32 error " + std::to_string(err) + ")");
+        throw ConfigError(msg("Failed flushing temporary configuration file '{}' (Win32 error {})", tmp_path.string(), err));
     }
     CloseHandle(h);
 
@@ -785,7 +783,7 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
     }
     if (err != 0) {
         fs::remove(tmp_path, ec);
-        throw ConfigError("Cannot replace configuration file '" + file_path + "' (Win32 error " + std::to_string(err) + ")");
+        throw ConfigError(msg("Cannot replace configuration file '{}' (Win32 error {})", file_path, err));
     }
 #else
     int fd = -1;
@@ -800,17 +798,17 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
         }
         if (errno != EEXIST) {
             int e = errno;
-            throw ConfigError("Cannot create temporary configuration file '" + cand.string() + "': " + std::strerror(e));
+            throw ConfigError(msg("Cannot create temporary configuration file '{}': {}", cand.string(), std::strerror(e)));
         }
     }
     if (fd < 0) {
-        throw ConfigError("Failed to allocate unique temporary configuration file for '" + file_path + "'");
+        throw ConfigError(msg("Failed to allocate unique temporary configuration file for '{}'", file_path));
     }
     if (::fchmod(fd, 0600) != 0) {
         int e = errno;
         ::close(fd);
         fs::remove(tmp_path, ec);
-        throw ConfigError("Cannot set 0600 permissions on temporary configuration file '" + tmp_path.string() + "': " + std::strerror(e));
+        throw ConfigError(msg("Cannot set 0600 permissions on temporary configuration file '{}': {}", tmp_path.string(), std::strerror(e)));
     }
     size_t written = 0;
     while (written < content.size()) {
@@ -820,7 +818,7 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
             int e = errno;
             ::close(fd);
             fs::remove(tmp_path, ec);
-            throw ConfigError("Failed writing temporary configuration file '" + tmp_path.string() + "': " + std::strerror(e));
+            throw ConfigError(msg("Failed writing temporary configuration file '{}': {}", tmp_path.string(), std::strerror(e)));
         }
         written += static_cast<size_t>(n);
     }
@@ -829,20 +827,20 @@ void save_config_toml(const AppConfig& cfg, const std::string& file_path) {
             int e = errno;
             ::close(fd);
             fs::remove(tmp_path, ec);
-            throw ConfigError("Failed syncing temporary configuration file '" + tmp_path.string() + "': " + std::strerror(e));
+            throw ConfigError(msg("Failed syncing temporary configuration file '{}': {}", tmp_path.string(), std::strerror(e)));
         }
     }
     if (::close(fd) != 0) {
         int e = errno;
         fs::remove(tmp_path, ec);
-        throw ConfigError("Failed closing temporary configuration file '" + tmp_path.string() + "': " + std::strerror(e));
+        throw ConfigError(msg("Failed closing temporary configuration file '{}': {}", tmp_path.string(), std::strerror(e)));
     }
 
     std::error_code ren_ec;
     fs::rename(tmp_path, target, ren_ec);
     if (ren_ec) {
         fs::remove(tmp_path, ec);
-        throw ConfigError("Cannot replace configuration file '" + file_path + "': " + ren_ec.message());
+        throw ConfigError(msg("Cannot replace configuration file '{}': {}", file_path, ren_ec.message()));
     }
 
     fs::path sync_dir = parent.empty() ? fs::path(".") : parent;

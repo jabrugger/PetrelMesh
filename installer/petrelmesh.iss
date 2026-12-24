@@ -1,7 +1,7 @@
-; PetrelMesh Windows Installer / Upgrader (Inno Setup 6.3+ / 7.x)
+﻿; PetrelMesh Windows Installer / Upgrader (Inno Setup 6.3+ / 7.x)
 
 #ifndef AppVersion
-  #define AppVersion "0.9.0-beta"
+  #define AppVersion "0.9.1-beta"
 #endif
 #ifndef BuildDir
   #define BuildDir "..\build"
@@ -66,20 +66,20 @@ english.IconGuide=Installation & Operations Guide
 english.IconUninstall=Uninstall PetrelMesh
 
 spanish.TaskGroupSystem=Servicio, bandeja y entorno:
-spanish.TaskInstallService=Registrar o actualizar el Servicio de Windows (arranque automático)
-spanish.TaskTrayAutostart=Iniciar el monitor de bandeja automáticamente al iniciar sesión
+spanish.TaskInstallService=Registrar o actualizar el servicio de Windows (inicio automático)
+spanish.TaskTrayAutostart=Mostrar el icono de la bandeja al iniciar sesión
 spanish.TaskAddPath=Agregar la carpeta de PetrelMesh al PATH del sistema
 spanish.ServicePageTitle=Servicio de Windows
-spanish.ServicePageSubtitle=Indicá el nombre del servicio de Windows para PetrelMesh.
-spanish.ServicePageDesc=En actualizaciones se conserva el servicio existente, tu petrelmesh.toml y la carpeta logs\. Si el servicio estaba ejecutándose, se reiniciará automáticamente al finalizar.
+spanish.ServicePageSubtitle=Indique el nombre del servicio de Windows para PetrelMesh.
+spanish.ServicePageDesc=Al actualizar se conservan el servicio existente, petrelmesh.toml y la carpeta logs\. Si el servicio estaba en ejecución, se reinicia al finalizar.
 spanish.ServiceNameLabel=Nombre del servicio de Windows:
-spanish.LaunchTray=Iniciar PetrelMesh System Tray ahora
-spanish.ConfirmDeleteData=¿Deseás eliminar también tu archivo de configuración (petrelmesh.toml) y la carpeta de logs?%n%nElegí "No" para conservarlos para una futura reinstalación.
-spanish.IconTray=PetrelMesh Bandeja del Sistema
-spanish.IconWebConfig=PetrelMesh Configurador Web
+spanish.LaunchTray=Mostrar ahora el icono de PetrelMesh en la bandeja
+spanish.ConfirmDeleteData=¿Desea eliminar también el archivo de configuración (petrelmesh.toml) y la carpeta de logs?%n%nElija "No" para conservarlos para una instalación futura.
+spanish.IconTray=PetrelMesh - Icono de la bandeja
+spanish.IconWebConfig=PetrelMesh - Configurador web
 spanish.IconConfigFile=Configuración (petrelmesh.toml)
-spanish.IconLogsDir=Carpeta de Logs
-spanish.IconGuide=Guía de Instalación y Operación
+spanish.IconLogsDir=Carpeta de logs
+spanish.IconGuide=Guía de instalación y operación
 spanish.IconUninstall=Desinstalar PetrelMesh
 
 [Tasks]

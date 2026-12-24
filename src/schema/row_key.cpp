@@ -1,5 +1,6 @@
 #include "schema/row_key.hpp"
 #include "schema/sql_name.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -66,22 +67,22 @@ RowKey::Part RowKey::make_part(const ColumnMeta& c) {
 RowKey::RowKey(const TableMeta& table, const std::vector<std::string>& columns) {
     for (const auto& name : columns) {
         const ColumnMeta* c = find_column(table, name);
-        if (!c) throw std::runtime_error("La tabla " + table.name + " no tiene la columna de clave " + name);
+        if (!c) throw std::runtime_error(msg("Table {} does not have the key column {}", table.name, name));
         parts_.push_back(make_part(*c));
     }
 }
 
 std::string RowKey::problem(const TableMeta& table, const std::vector<std::string>& columns, int max_bytes) {
-    if (columns.empty()) return "no tiene clave primaria";
+    if (columns.empty()) return "it has no primary key";
     int total = static_cast<int>(columns.size()) - 1;
     for (const auto& name : columns) {
         const ColumnMeta* c = find_column(table, name);
-        if (!c) return "falta la columna de clave " + name;
-        if (c->nullable) return "la columna de clave " + name + " admite nulos";
+        if (!c) return msg("the key column {} is missing", name);
+        if (c->nullable) return msg("the key column {} accepts nulls", name);
         const Part p = make_part(*c);
-        if (p.type.empty()) return "la columna de clave " + name + " es de un tipo que no puede identificar filas";
+        if (p.type.empty()) return msg("the type of the key column {} cannot identify rows", name);
         if (p.text && (c->collation_flags & kIgnoresAccents) && p.accents.empty()) {
-            return "la columna de clave " + name + " ignora acentos y no se pudo saber cuales";
+            return msg("the key column {} ignores accents, and it was not possible to know which ones", name);
         }
         total += p.text ? 2 * p.bytes : p.bytes; // escaping may double a text
     }
@@ -91,10 +92,9 @@ std::string RowKey::problem(const TableMeta& table, const std::vector<std::strin
     const bool unique = std::any_of(table.unique_keys.begin(), table.unique_keys.end(), [&](const std::vector<std::string>& key) {
         return std::all_of(key.begin(), key.end(), listed);
     });
-    if (!unique) return "ningun indice unico garantiza que las columnas de clave no se repitan";
+    if (!unique) return "no unique index ensures that the key columns are not repeated";
     if (total > max_bytes) {
-        return "la clave puede ocupar " + std::to_string(total) + " bytes y el tamano de pagina de la base admite " +
-               std::to_string(max_bytes);
+        return msg("the key may take {} bytes, and the page size of the database allows {}", total, max_bytes);
     }
     return "";
 }

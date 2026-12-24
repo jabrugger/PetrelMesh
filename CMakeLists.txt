@@ -6,7 +6,7 @@ if(POLICY CMP0141)
     cmake_policy(SET CMP0141 NEW)
 endif()
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded" CACHE STRING "" FORCE)
-project(PetrelMesh VERSION 0.9.0 LANGUAGES CXX)
+project(PetrelMesh VERSION 0.9.1 LANGUAGES CXX)
 set(PETRELMESH_VERSION "${PROJECT_VERSION}-beta")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -43,6 +43,7 @@ add_library(petrelmesh_core STATIC
     src/core/json.cpp
     src/core/config.cpp
     src/core/logger.cpp
+    src/core/messages.cpp
     src/fb/fb_library.cpp
     src/fb/fb_values.cpp
     src/fb/fb_connection.cpp

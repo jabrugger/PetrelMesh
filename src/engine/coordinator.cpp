@@ -4,6 +4,7 @@
 #include "engine/node_admin.hpp"
 #include "engine/pair_claim.hpp"
 #include "schema/control_schema.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <set>
@@ -198,7 +199,7 @@ void for_each_node(const AppConfig& cfg, const std::function<void(const NodeConf
 
 const NodeConfig& node_of(const AppConfig& cfg, const std::string& id) {
     const NodeConfig* n = cfg.find_node(id);
-    if (!n) throw std::runtime_error("Nodo desconocido: " + id);
+    if (!n) throw std::runtime_error(msg("Unknown node: {}", id));
     return *n;
 }
 

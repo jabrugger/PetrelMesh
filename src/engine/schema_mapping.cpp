@@ -2,6 +2,7 @@
 #include "core/logger.hpp"
 #include "fb/fb_metadata.hpp"
 #include "fb/fb_values.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -62,33 +63,28 @@ void SchemaMapping::load(FbConnection& src, FbConnection& dst, const LinkConfig&
         }
         auto sit = find_table_ci(src_tables, r.source_table);
         if (sit == src_tables.end()) {
-            throw std::runtime_error("Configured source table '" + r.source_table +
-                                     "' not found on source node for link '" + link.id + "'");
+            throw std::runtime_error(msg("Configured source table '{}' not found on source node for link '{}'", r.source_table, link.id));
         }
         const std::string& actual_src = sit->first;
         const std::string dst_tbl = target_table_for(actual_src);
         auto dit = find_table_ci(dst_tables, dst_tbl);
         if (dit == dst_tables.end()) {
-            throw std::runtime_error("Configured target table '" + dst_tbl +
-                                     "' (mapped from '" + actual_src + "') not found on destination for link '" +
-                                     link.id + "'");
+            throw std::runtime_error(msg("Configured target table '{}' (mapped from '{}') not found on destination for link '{}'",
+                                         dst_tbl, actual_src, link.id));
         }
         auto src_pks = src_pk_cols(actual_src);
         if (src_pks.empty()) {
-            throw std::runtime_error("Configured table '" + actual_src +
-                                     "' has no primary key on source for link '" + link.id + "'");
+            throw std::runtime_error(msg("Configured table '{}' has no primary key on source for link '{}'", actual_src, link.id));
         }
         auto dst_pks = dst_pk_cols(actual_src);
         for (const auto& dpk : dst_pks) {
             if (dit->second.find_column(dpk) == nullptr) {
-                throw std::runtime_error("Mapped PK column '" + dst_tbl + "." + dpk +
-                                         "' not found on destination for link '" + link.id + "'");
+                throw std::runtime_error(msg("Mapped PK column '{}.{}' not found on destination for link '{}'", dst_tbl, dpk, link.id));
             }
         }
         if (src_select_cols(actual_src).empty()) {
-            throw std::runtime_error("Configured table '" + actual_src +
-                                     "' has no matching selectable columns on destination '" + dst_tbl +
-                                     "' for link '" + link.id + "'");
+            throw std::runtime_error(msg("Configured table '{}' has no matching selectable columns on destination '{}' for link '{}'",
+                                         actual_src, dst_tbl, link.id));
         }
     }
 }

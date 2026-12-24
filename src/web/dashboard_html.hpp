@@ -127,7 +127,7 @@ R"HTML(<!DOCTYPE html>
     </svg>
     <div>
       <h1>PetrelMesh <span id="inst" class="sub"></span></h1>
-      <div class="sub" data-i18n="hdr_sub">Replicador lógico multi-master Firebird 3 / 4 / 5 · Monitor &amp; Configurador</div>
+      <div class="sub" data-i18n="hdr_sub">Replicador multimaestro para Firebird 3 / 4 / 5 · Monitor y configurador</div>
     </div>
   </div>
   <div class="controls">
@@ -136,17 +136,17 @@ R"HTML(<!DOCTYPE html>
       <button type="button" id="lang-en" onclick="setUiLang('en')">EN</button>
       <button type="button" id="lang-es" onclick="setUiLang('es')">ES</button>
     </div>
-    <button class="primary" onclick="saveConfig()" data-i18n="btn_save_reload" data-i18n-title="tip_save_reload">Guardar y recargar motor</button>
+    <button class="primary" onclick="saveConfig()" data-i18n="btn_save_reload" data-i18n-title="tip_save_reload">Guardar y recargar el motor</button>
     <button onclick="refreshAll()" data-i18n="btn_refresh" data-i18n-title="tip_refresh">Actualizar</button>
   </div>
 </header>
 
 <nav class="tabs">
   <button class="tab-btn active" data-tab="monitor" onclick="switchTab('monitor')" data-i18n="tab_monitor">Monitor</button>
-  <button class="tab-btn" data-tab="nodes" onclick="switchTab('nodes')" data-i18n="tab_nodes">Nodos y Provisioning</button>
-  <button class="tab-btn" data-tab="links" onclick="switchTab('links')" data-i18n="tab_links">Enlaces y Tablas</button>
-  <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')" data-i18n="tab_settings">Configuración General</button>
-  <button class="tab-btn" data-tab="logs" onclick="switchTab('logs')" data-i18n="tab_logs">Logs en vivo</button>
+  <button class="tab-btn" data-tab="nodes" onclick="switchTab('nodes')" data-i18n="tab_nodes">Nodos</button>
+  <button class="tab-btn" data-tab="links" onclick="switchTab('links')" data-i18n="tab_links">Enlaces y tablas</button>
+  <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')" data-i18n="tab_settings">Configuración general</button>
+  <button class="tab-btn" data-tab="logs" onclick="switchTab('logs')" data-i18n="tab_logs">Log en tiempo real</button>
 </nav>
 
 <section id="tab-monitor" class="tab-pane active">
@@ -155,7 +155,7 @@ R"HTML(<!DOCTYPE html>
     <div class="kpi"><div class="lbl tip" data-i18n="kpi_pending" data-i18n-title="tip_pending">Por enviar</div><div class="val" id="k-pending">-</div></div>
     <div class="kpi"><div class="lbl tip" data-i18n="kpi_applied" data-i18n-title="tip_applied">Filas aplicadas</div><div class="val" id="k-applied">-</div></div>
     <div class="kpi"><div class="lbl tip" data-i18n="kpi_owed" data-i18n-title="tip_owed">Sin aplicar</div><div class="val" id="k-owed">-</div></div>
-    <div class="kpi"><div class="lbl tip" data-i18n="kpi_conf" data-i18n-title="tip_conf">Conflictos a revisar</div><div class="val" id="k-conf">-</div></div>
+    <div class="kpi"><div class="lbl tip" data-i18n="kpi_conf" data-i18n-title="tip_conf">Conflictos por revisar</div><div class="val" id="k-conf">-</div></div>
   </div>
 
   <div class="panel">
@@ -175,7 +175,7 @@ R"HTML(<!DOCTYPE html>
   <div class="panel">
     <h2 data-i18n="sec_nodes_title">Nodos</h2>
     <table>
-      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_engine">Motor</th><th data-i18n="th_state">Estado</th><th class="tip" data-i18n="th_clock" data-i18n-title="tip_clock">Reloj</th><th class="tip" data-i18n="th_notice" data-i18n-title="tip_events">Aviso de cambios</th><th data-i18n="th_error">Error</th></tr></thead>
+      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_engine">Motor</th><th data-i18n="th_state">Estado</th><th class="tip" data-i18n="th_clock" data-i18n-title="tip_clock">Reloj</th><th class="tip" data-i18n="th_notice" data-i18n-title="tip_events">Detección de cambios</th><th data-i18n="th_error">Error</th></tr></thead>
       <tbody id="nodes-body"></tbody>
     </table>
   </div>
@@ -186,7 +186,7 @@ R"HTML(<!DOCTYPE html>
       <button class="sm" id="owed-all" data-action="owed-all" data-i18n="btn_retry_all" style="display:none">Reintentar todas</button>
     </div>
     <table>
-      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_link">Enlace</th><th data-i18n="th_table">Tabla</th><th data-i18n="th_pk">Clave</th><th data-i18n="th_reason">Motivo</th><th data-i18n="th_retries">Intentos</th><th data-i18n="th_since">Desde</th><th data-i18n="th_next">Próximo intento</th><th data-i18n="th_actions">Acciones</th></tr></thead>
+      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_link">Enlace</th><th data-i18n="th_table">Tabla</th><th data-i18n="th_pk">Clave</th><th data-i18n="th_reason">Motivo</th><th data-i18n="th_retries">Reintentos</th><th data-i18n="th_since">Desde</th><th data-i18n="th_next">Próximo intento</th><th data-i18n="th_actions">Acciones</th></tr></thead>
       <tbody id="owed-body"></tbody>
     </table>
   </div>
@@ -194,7 +194,7 @@ R"HTML(<!DOCTYPE html>
   <div class="panel">
     <h2 class="tip" style="display:inline-block" data-i18n="sec_conf_title" data-i18n-title="tip_conf">Conflictos</h2>
     <table>
-      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_table">Tabla</th><th data-i18n="th_pk">Clave</th><th data-i18n="th_winner">Quedó</th><th data-i18n="th_lost">Se guardó aparte</th><th data-i18n="th_state">Estado</th><th data-i18n="th_actions">Acciones</th></tr></thead>
+      <thead><tr><th data-i18n="th_node">Nodo</th><th data-i18n="th_table">Tabla</th><th data-i18n="th_pk">Clave</th><th data-i18n="th_winner">Prevaleció</th><th data-i18n="th_lost">Se guardó aparte</th><th data-i18n="th_state">Estado</th><th data-i18n="th_actions">Acciones</th></tr></thead>
       <tbody id="conf-body"></tbody>
     </table>
   </div>
@@ -206,7 +206,7 @@ R"HTML(
   <div class="panel">
     <div class="row-between">
       <h2 data-i18n="nodes_title">Nodos Firebird configurados</h2>
-      <button class="primary" onclick="newNodeForm()" data-i18n="btn_new_node">+ Nuevo Nodo</button>
+      <button class="primary" onclick="newNodeForm()" data-i18n="btn_new_node">+ Nuevo nodo</button>
     </div>
     <table>
       <thead><tr><th data-i18n="th_id">ID</th><th data-i18n="th_db">Base de datos</th><th data-i18n="th_user">Usuario</th><th data-i18n="th_charset">Charset</th><th data-i18n="th_wirecrypt">WireCrypt</th><th data-i18n="th_actions">Acciones</th></tr></thead>
@@ -217,12 +217,12 @@ R"HTML(
   <div class="panel" id="node-editor" style="display:none">
     <h3 id="node-ed-title">Editar Nodo</h3>
     <div class="form-grid">
-      <label class="fld"><span data-i18n="lbl_node_id">ID del Nodo</span> <input id="ne-id" data-i18n-ph="ph_node_id" placeholder="EJ: HQ"></label>
-      <label class="fld"><span data-i18n="lbl_node_db">Cadena de Conexión (host:ruta)</span> <input id="ne-db" placeholder="server:C:\fbdata\app.fdb"></label>
-      <label class="fld"><span data-i18n="lbl_node_user">Usuario Replicación</span> <input id="ne-user" value="REPLIC"></label>
-      <label class="fld"><span data-i18n="lbl_node_pwd">Contraseña Replicación</span> <input id="ne-pwd" type="password" data-i18n-ph="ph_keep_pwd" placeholder="(dejar vacío para conservar)"></label>
-      <label class="fld"><span data-i18n="lbl_node_suser">Usuario Admin (SYSDBA)</span> <input id="ne-suser" value="SYSDBA"></label>
-      <label class="fld"><span data-i18n="lbl_node_spwd">Contraseña Admin</span> <input id="ne-spwd" type="password" data-i18n-ph="ph_keep_pwd" placeholder="(dejar vacío para conservar)"></label>
+      <label class="fld"><span data-i18n="lbl_node_id">ID del nodo</span> <input id="ne-id" data-i18n-ph="ph_node_id" placeholder="Ej.: HQ"></label>
+      <label class="fld"><span data-i18n="lbl_node_db">Cadena de conexión (host:ruta)</span> <input id="ne-db" placeholder="server:C:\fbdata\app.fdb"></label>
+      <label class="fld"><span data-i18n="lbl_node_user">Usuario de replicación</span> <input id="ne-user" value="REPLIC"></label>
+      <label class="fld"><span data-i18n="lbl_node_pwd">Contraseña de replicación</span> <input id="ne-pwd" type="password" data-i18n-ph="ph_keep_pwd" placeholder="(dejar vacío para conservar)"></label>
+      <label class="fld"><span data-i18n="lbl_node_suser">Usuario administrador (SYSDBA)</span> <input id="ne-suser" value="SYSDBA"></label>
+      <label class="fld"><span data-i18n="lbl_node_spwd">Contraseña del administrador</span> <input id="ne-spwd" type="password" data-i18n-ph="ph_keep_pwd" placeholder="(dejar vacío para conservar)"></label>
       <label class="fld"><span data-i18n="lbl_node_cs">Charset</span> <input id="ne-cs" value="ISO8859_1"></label>
       <label class="fld"><span data-i18n="lbl_node_wc">WireCrypt</span>
         <select id="ne-wc"><option>Enabled</option><option>Legacy</option><option>Required</option></select>
@@ -230,13 +230,13 @@ R"HTML(
       <label class="fld"><span data-i18n="lbl_node_ac">AuthClient</span> <input id="ne-ac" value="Srp256,Srp,Legacy_Auth,Win_Sspi"></label>
     </div>
     <div class="controls">
-      <button class="primary" onclick="applyNodeForm()" data-i18n="btn_apply_draft">Aplicar en borrador</button>
+      <button class="primary" onclick="applyNodeForm()" data-i18n="btn_apply_draft">Aplicar en el borrador</button>
       <button onclick="document.getElementById('node-editor').style.display='none'" data-i18n="btn_cancel">Cancelar</button>
     </div>
   </div>
 
   <div class="panel">
-    <h3 data-i18n="node_out_title">Resultado de operación / auditoría de nodo</h3>
+    <h3 data-i18n="node_out_title">Resultado de la operación o auditoría del nodo</h3>
     <pre id="node-out" class="outbox">Seleccione una acción sobre un nodo.</pre>
   </div>
 </section>
@@ -244,11 +244,11 @@ R"HTML(
 <section id="tab-links" class="tab-pane">
   <div class="panel">
     <div class="row-between">
-      <h2 data-i18n="links_title">Enlaces de Replicación configurados</h2>
-      <button class="primary" onclick="newLinkForm()" data-i18n="btn_new_link">+ Nuevo Enlace</button>
+      <h2 data-i18n="links_title">Enlaces de replicación configurados</h2>
+      <button class="primary" onclick="newLinkForm()" data-i18n="btn_new_link">+ Nuevo enlace</button>
     </div>
     <table>
-      <thead><tr><th data-i18n="th_id">ID</th><th data-i18n="th_src_dst">Origen → Destino</th><th data-i18n="lbl_link_conf">Si dos nodos editan la misma fila</th><th data-i18n="th_int_batch">Intervalo / Lote</th><th data-i18n="th_tbl_rules">Reglas Tabla</th><th data-i18n="th_actions">Acciones</th></tr></thead>
+      <thead><tr><th data-i18n="th_id">ID</th><th data-i18n="th_src_dst">Origen → Destino</th><th data-i18n="lbl_link_conf">Si dos nodos modifican la misma fila</th><th data-i18n="th_int_batch">Intervalo / Lote</th><th data-i18n="th_tbl_rules">Reglas por tabla</th><th data-i18n="th_actions">Acciones</th></tr></thead>
       <tbody id="cfg-links-body"></tbody>
     </table>
   </div>
@@ -256,33 +256,33 @@ R"HTML(
   <div class="panel" id="link-editor" style="display:none">
     <h3 id="link-ed-title">Editar Enlace</h3>
     <div class="form-grid">
-      <label class="fld"><span data-i18n="lbl_link_id">ID del Enlace</span> <input id="le-id" placeholder="HQ-TO-BRANCH_A"></label>
+      <label class="fld"><span data-i18n="lbl_link_id">ID del enlace</span> <input id="le-id" placeholder="HQ-TO-BRANCH_A"></label>
       <label class="fld"><span data-i18n="lbl_link_desc">Descripción</span> <input id="le-desc"></label>
-      <label class="fld"><span data-i18n="lbl_link_src">Nodo Origen</span> <select id="le-src"></select></label>
-      <label class="fld"><span data-i18n="lbl_link_dst">Nodo Destino</span> <select id="le-dst"></select></label>
-      <label class="fld"><span data-i18n="lbl_link_poll">Poll (ms)</span> <input id="le-poll" type="number" value="2000"></label>
-      <label class="fld"><span data-i18n="lbl_link_batch">Tamaño Lote</span> <input id="le-batch" type="number" value="500"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_link_conf" data-i18n-title="tip_conf_policy">Si dos nodos editan la misma fila</span>
-        <select id="le-conf"><option value="newest" data-i18n="opt_newest"></option><option value="one_way" data-i18n="opt_one_way"></option><option value="manual" data-i18n="opt_manual"></option></select>
+      <label class="fld"><span data-i18n="lbl_link_src">Nodo de origen</span> <select id="le-src"></select></label>
+      <label class="fld"><span data-i18n="lbl_link_dst">Nodo de destino</span> <select id="le-dst"></select></label>
+      <label class="fld"><span data-i18n="lbl_link_poll">Intervalo (ms)</span> <input id="le-poll" type="number" value="2000"></label>
+      <label class="fld"><span data-i18n="lbl_link_batch">Tamaño del lote</span> <input id="le-batch" type="number" value="500"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_link_conf" data-i18n-title="tip_conf_policy">Si dos nodos modifican la misma fila</span>
+        <select id="le-conf"><option value="newest" data-i18n="opt_newest">Prevalece la modificación más reciente</option><option value="one_way" data-i18n="opt_one_way">Prevalece siempre el origen</option><option value="manual" data-i18n="opt_manual">Prevalece la más reciente, y queda por revisar</option></select>
       </label>
-      <label class="fld"><span class="tip" data-i18n="lbl_link_init" data-i18n-title="tip_init_sync">Si los nodos difieren al empezar</span>
-        <select id="le-init"><option value="ask" data-i18n="opt_ask"></option><option value="replica" data-i18n="opt_replica"></option><option value="merge" data-i18n="opt_merge"></option></select>
+      <label class="fld"><span class="tip" data-i18n="lbl_link_init" data-i18n-title="tip_init_sync">Si los nodos difieren al comenzar</span>
+        <select id="le-init"><option value="ask" data-i18n="opt_ask">Detenerse y consultar</option><option value="replica" data-i18n="opt_replica">Prevalece el origen</option><option value="merge" data-i18n="opt_merge">Conservar las filas de ambos</option></select>
       </label>
-      <label class="fld"><span data-i18n="lbl_link_excl">Tablas Excluidas (coma)</span> <input id="le-excl" placeholder="TMP_LOG, CACHE"></label>
+      <label class="fld"><span data-i18n="lbl_link_excl">Tablas excluidas (separadas por comas)</span> <input id="le-excl" placeholder="TMP_LOG, CACHE"></label>
       <label class="chk-line"><input id="le-en" type="checkbox" checked> <span data-i18n="chk_link_en">Enlace habilitado</span></label>
-      <label class="chk-line"><input id="le-ibatch" type="checkbox" checked> <span class="tip" data-i18n="chk_link_ibatch" data-i18n-title="tip_ibatch">Usar API IBatch (FB 4/5)</span></label>
+      <label class="chk-line"><input id="le-ibatch" type="checkbox" checked> <span class="tip" data-i18n="chk_link_ibatch" data-i18n-title="tip_ibatch">Usar la API IBatch (FB 4/5)</span></label>
     </div>
     <div class="row-between" style="margin-top:12px">
-      <h3 data-i18n="schema_picker_title">Selector visual de Tablas, Columnas y PKs (Origen)</h3>
+      <h3 data-i18n="schema_picker_title">Selector de tablas, columnas y claves (origen)</h3>
       <div class="controls">
-        <button onclick="loadLinkSchema()" data-i18n="btn_load_schema">Cargar esquema desde origen</button>
+        <button onclick="loadLinkSchema()" data-i18n="btn_load_schema">Cargar esquema desde el origen</button>
         <button class="sm" onclick="selectAllSchemaTables(true)" data-i18n="btn_check_all">Marcar todas</button>
-        <button class="sm" onclick="selectAllSchemaTables(false)" data-i18n="btn_uncheck_all">Solo todas por defecto (sin filtro)</button>
+        <button class="sm" onclick="selectAllSchemaTables(false)" data-i18n="btn_uncheck_all">Replicar todas (sin filtro)</button>
       </div>
     </div>
     <div id="schema-box" class="sub">Presioná "Cargar esquema desde origen" para inspeccionar tablas, PKs y columnas reales.</div>
     <div class="controls" style="margin-top:12px">
-      <button class="primary" onclick="applyLinkForm()" data-i18n="btn_apply_link_draft">Aplicar enlace en borrador</button>
+      <button class="primary" onclick="applyLinkForm()" data-i18n="btn_apply_link_draft">Aplicar enlace en el borrador</button>
       <button onclick="document.getElementById('link-editor').style.display='none'" data-i18n="btn_cancel">Cancelar</button>
     </div>
   </div>
@@ -290,27 +290,27 @@ R"HTML(
 
 <section id="tab-settings" class="tab-pane">
   <div class="panel">
-    <h2 data-i18n="settings_title">Configuración General, Web y Logs</h2>
+    <h2 data-i18n="settings_title">Configuración general, web y log</h2>
     <div class="form-grid">
-      <label class="fld"><span data-i18n="lbl_inst">Nombre de Instancia</span> <input id="ge-inst"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_gc" data-i18n-title="tip_gc_interval">Limpiar cada (seg)</span> <input id="ge-gc" type="number" min="1"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_ret" data-i18n-title="tip_retention">Guardar borrados y conflictos (días)</span> <input id="ge-ret" type="number" min="1"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_offline" data-i18n-title="tip_offline">Esperar a un nodo caído (días)</span> <input id="ge-offline" type="number" min="1"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_clock_warn" data-i18n-title="tip_clock_warn">Avisar si un reloj difiere (seg)</span> <input id="ge-cwarn" type="number" min="1"></label>
-      <label class="fld"><span class="tip" data-i18n="lbl_clock_max" data-i18n-title="tip_clock_max">Detener el nodo si difiere (seg)</span> <input id="ge-cmax" type="number" min="1"></label>
-      <label class="fld"><span data-i18n="lbl_fbc">Ruta fbclient.dll (opcional)</span> <input id="ge-fbc"></label>
-      <label class="fld"><span data-i18n="lbl_whost">Host Web</span> <input id="we-host"></label>
-      <label class="fld"><span data-i18n="lbl_wport">Puerto Web</span> <input id="we-port" type="number"></label>
-      <label class="fld"><span data-i18n="lbl_wlang">Idioma de interfaz</span>
+      <label class="fld"><span data-i18n="lbl_inst">Nombre de la instancia</span> <input id="ge-inst"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_gc" data-i18n-title="tip_gc_interval">Purgar cada (s)</span> <input id="ge-gc" type="number" min="1"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_ret" data-i18n-title="tip_retention">Conservar eliminaciones y conflictos (días)</span> <input id="ge-ret" type="number" min="1"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_offline" data-i18n-title="tip_offline">Esperar a un nodo sin conexión (días)</span> <input id="ge-offline" type="number" min="1"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_clock_warn" data-i18n-title="tip_clock_warn">Advertir si un reloj difiere (s)</span> <input id="ge-cwarn" type="number" min="1"></label>
+      <label class="fld"><span class="tip" data-i18n="lbl_clock_max" data-i18n-title="tip_clock_max">Detener el nodo si difiere (s)</span> <input id="ge-cmax" type="number" min="1"></label>
+      <label class="fld"><span data-i18n="lbl_fbc">Ruta de fbclient (opcional)</span> <input id="ge-fbc"></label>
+      <label class="fld"><span data-i18n="lbl_whost">Dirección del panel web</span> <input id="we-host"></label>
+      <label class="fld"><span data-i18n="lbl_wport">Puerto del panel web</span> <input id="we-port" type="number"></label>
+      <label class="fld"><span data-i18n="lbl_wlang">Idioma</span>
         <select id="we-lang">
-          <option value="auto" data-i18n="opt_lang_auto">Automático (SO / navegador)</option>
+          <option value="auto" data-i18n="opt_lang_auto">Automático (sistema / navegador)</option>
           <option value="en">English</option>
           <option value="es">Español</option>
         </select>
       </label>
-      <label class="fld"><span data-i18n="lbl_lglvl">Nivel Log</span> <select id="lg-lvl"><option>INFO</option><option>DEBUG</option><option>TRACE</option><option>WARN</option><option>ERROR</option></select></label>
-      <label class="fld"><span data-i18n="lbl_lgdir">Directorio Logs</span> <input id="lg-dir"></label>
-      <label class="chk-line"><input id="ge-ev" type="checkbox"> <span class="tip" data-i18n="chk_events" data-i18n-title="tip_events">Enterarse de los cambios por eventos</span></label>
+      <label class="fld"><span data-i18n="lbl_lglvl">Nivel del log</span> <select id="lg-lvl"><option>INFO</option><option>DEBUG</option><option>TRACE</option><option>WARN</option><option>ERROR</option></select></label>
+      <label class="fld"><span data-i18n="lbl_lgdir">Carpeta del log</span> <input id="lg-dir"></label>
+      <label class="chk-line"><input id="ge-ev" type="checkbox"> <span class="tip" data-i18n="chk_events" data-i18n-title="tip_events">Detectar los cambios mediante eventos</span></label>
     </div>
     <button class="primary" onclick="applyGeneralSettings()" data-i18n="btn_apply_settings">Aplicar y guardar configuración</button>
   </div>
@@ -319,11 +319,11 @@ R"HTML(
 <section id="tab-logs" class="tab-pane">
   <div class="panel">
     <div class="row-between">
-      <h2 data-i18n="logs_title">Logs en tiempo real</h2>
+      <h2 data-i18n="logs_title">Log en tiempo real</h2>
       <div class="controls">
         <input id="log-filter" data-i18n-ph="ph_log_filter" placeholder="Filtrar texto...">
         <label class="chk-line" style="margin:0"><input id="log-pause" type="checkbox"> <span data-i18n="chk_log_pause">Pausar</span></label>
-        <button onclick="refreshLogs()" data-i18n="btn_log_refresh">Refrescar</button>
+        <button onclick="refreshLogs()" data-i18n="btn_log_refresh">Actualizar</button>
       </div>
     </div>
     <pre id="logs-box" class="outbox" style="max-height:520px"></pre>
@@ -458,7 +458,7 @@ const I18N = {
     btn_save_reload: 'Save & reload engine',
     btn_refresh: 'Refresh',
     tab_monitor: 'Monitor',
-    tab_nodes: 'Nodes & Provisioning',
+    tab_nodes: 'Nodes',
     tab_links: 'Links & Tables',
     tab_settings: 'General Settings',
     tab_logs: 'Live Logs',
@@ -578,7 +578,7 @@ R"HTML(
     kpi_pending: 'Por enviar',
     kpi_applied: 'Filas aplicadas',
     kpi_owed: 'Sin aplicar',
-    kpi_conf: 'Conflictos a revisar',
+    kpi_conf: 'Conflictos por revisar',
     sec_links_title: 'Enlaces de replicación',
     sec_nodes_title: 'Nodos',
     sec_owed_title: 'Filas sin aplicar',
@@ -586,109 +586,109 @@ R"HTML(
     th_applied: 'Aplicadas',
     th_engine: 'Motor',
     th_clock: 'Reloj',
-    th_notice: 'Aviso de cambios',
+    th_notice: 'Detección de cambios',
     th_table: 'Tabla',
     th_pk: 'Clave',
     th_reason: 'Motivo',
     th_since: 'Desde',
     th_next: 'Próximo intento',
-    th_winner: 'Quedó',
+    th_winner: 'Prevaleció',
     th_lost: 'Se guardó aparte',
     st_STARTING: 'iniciando',
     st_RUNNING: 'en marcha',
     st_PAUSED: 'en pausa',
     st_SYNCING: 'conciliando',
-    st_NEEDS_DECISION: 'falta decidir',
+    st_NEEDS_DECISION: 'requiere una decisión',
     st_ELSEWHERE: 'lo atiende otro proceso',
     st_RECONNECTING: 'reconectando',
     st_ERROR: 'error',
     st_STOPPED: 'detenido',
     st_connected: 'conectado',
     st_disconnected: 'sin conexión',
-    st_conf_N: 'anotado',
-    st_conf_O: 'a revisar',
+    st_conf_N: 'registrado',
+    st_conf_O: 'por revisar',
     st_conf_R: 'resuelto',
-    note_decision: '{source} y {target} tienen filas distintas y nada dice cuáles valen.',
+    note_decision: '{source} y {target} tienen filas distintas y ninguna versión indica cuáles son las correctas.',
     btn_decide: 'Decidir…',
     by_events: 'inmediato',
-    by_polling: 'cada intervalo',
-    clock_ok: 'en hora',
+    by_polling: 'por intervalo',
+    clock_ok: 'sincronizado',
     row_busy: 'la fila estaba en uso',
-    a_deletion: 'un borrado',
+    a_deletion: 'una eliminación',
     another_node: 'otro nodo',
-    edit_of: 'editada en {node}, {when}',
-    btn_wake: 'Ahora',
+    edit_of: 'modificada en {node}, {when}',
+    btn_wake: 'Buscar cambios',
     btn_sync: 'Conciliar…',
     btn_retry_all: 'Reintentar todas',
-    btn_accept: 'Dar por bueno',
-    btn_restore: 'Recuperar',
-    confirm_restore: '¿Volver a escribir la edición guardada? Pasa a ser una edición nueva de {node} y reemplaza la fila actual en todos los nodos.',
+    btn_accept: 'Aceptar',
+    btn_restore: 'Restaurar',
+    confirm_restore: '¿Volver a escribir la modificación guardada? Se registra como una modificación nueva de {node} y reemplaza la fila actual en todos los nodos.',
     empty_owed: 'Todas las filas recibidas están aplicadas.',
     empty_conf: 'Sin conflictos registrados.',
     empty_mon_nodes: 'Todavía no hay nodos en uso.',
     sync_title: 'Conciliar {source} y {target}',
-    sync_text: 'Compara los dos nodos fila por fila. Las filas con historia conocida se resuelven solas; esto decide sobre las que difieren sin que nada diga cuál vale.',
-    sync_replica: 'En esas filas vale {source} (se borran las que sólo tiene {target})',
-    sync_merge: 'Conservar las filas de ambos (donde difieren, vale {source})',
-    sync_config: 'Volver a comparar, con lo que dice la configuración del enlace',
-    sync_asked: 'Pedido. El enlace concilia los dos nodos y después sigue.',
-    action_err: 'No se pudo: {err}',
-    node_out_empty: 'Elegí una acción sobre un nodo: Probar, Preparar o una de las auditorías.',
-    lbl_link_conf: 'Si dos nodos editan la misma fila',
-    opt_newest: 'Queda la edición más reciente',
-    opt_one_way: 'Siempre vale el origen',
-    opt_manual: 'Queda la más reciente, y la reviso',
+    sync_text: 'Compara los dos nodos fila por fila. Las filas con versión conocida se resuelven automáticamente; esta opción decide sobre las que difieren sin que ninguna versión indique cuál es la correcta.',
+    sync_replica: 'En esas filas prevalece {source} (se eliminan las que solo tiene {target})',
+    sync_merge: 'Conservar las filas de ambos (donde difieren, prevalece {source})',
+    sync_config: 'Volver a comparar, según la configuración del enlace',
+    sync_asked: 'Solicitud registrada. El enlace concilia los dos nodos y después continúa.',
+    action_err: 'No se pudo completar la operación: {err}',
+    node_out_empty: 'Elija una acción sobre un nodo: Probar, Preparar o una de las auditorías.',
+    lbl_link_conf: 'Si dos nodos modifican la misma fila',
+    opt_newest: 'Prevalece la modificación más reciente',
+    opt_one_way: 'Prevalece siempre el origen',
+    opt_manual: 'Prevalece la más reciente, y queda por revisar',
     opt_from_link: '(según el enlace)',
-    lbl_link_init: 'Si los nodos difieren al empezar',
-    opt_ask: 'Detenerse y preguntarme',
-    opt_replica: 'Vale lo del origen',
+    lbl_link_init: 'Si los nodos difieren al comenzar',
+    opt_ask: 'Detenerse y consultar',
+    opt_replica: 'Prevalece el origen',
     opt_merge: 'Conservar las filas de ambos',
-    lbl_gc: 'Limpiar cada (seg)',
-    lbl_ret: 'Guardar borrados y conflictos (días)',
-    lbl_offline: 'Esperar a un nodo caído (días)',
-    lbl_clock_warn: 'Avisar si un reloj difiere (seg)',
-    lbl_clock_max: 'Detener el nodo si difiere (seg)',
-    chk_events: 'Enterarse de los cambios por eventos',
+    lbl_gc: 'Purgar cada (s)',
+    lbl_ret: 'Conservar eliminaciones y conflictos (días)',
+    lbl_offline: 'Esperar a un nodo sin conexión (días)',
+    lbl_clock_warn: 'Advertir si un reloj difiere (s)',
+    lbl_clock_max: 'Detener el nodo si difiere (s)',
+    chk_events: 'Detectar los cambios mediante eventos',
     btn_init_db: 'Preparar',
     no_replica: 'En el nodo {node}, {n} tabla(s) NO se replican:',
-    perm_warn: 'En el nodo {node}, al usuario {user} le faltan permisos en {n} tabla(s). Sus cambios quedan pendientes hasta que los tenga.',
-    altering_warn: 'En el nodo {node}, {n} trigger(s) modifican la fila que se escribe. Si también lo hacen con las que llegan de otro nodo, los nodos quedan distintos sin que nadie lo note:',
-    altering_how: 'Para que no actúen sobre lo que escribe PetrelMesh, su cuerpo tiene que empezar con:',
-    open_warn: 'La captura cambió en {node} mientras había {n} conexión(es) abiertas. Lo que esos programas escriban con sentencias que ya tenían preparadas NO se replica hasta que se conecten de nuevo. Reinicialos:',
-    tip_refresh: 'Vuelve a leer el estado de enlaces, nodos, filas sin aplicar y conflictos.',
-    tip_pending: 'Filas que cambiaron en el origen y el destino todavía no recibió.',
-    tip_applied: 'Filas escritas en el destino desde que arrancó el servicio.',
-    tip_owed: 'Filas que llegaron pero no se pudieron escribir: alguien las estaba usando, falta un permiso o el destino las rechaza. Se reintentan solas y no se pierden.',
-    tip_conf: 'Dos nodos editaron la misma fila sin saber uno del otro. Una edición quedó en todos; la otra se guarda acá y se puede recuperar.',
+    perm_warn: 'En el nodo {node}, al usuario {user} le faltan permisos en {n} tabla(s). Los cambios de esas tablas quedan en espera hasta que los tenga.',
+    altering_warn: 'En el nodo {node}, {n} trigger(s) modifican la fila que se está escribiendo. Si también lo hacen con las filas que llegan de otro nodo, los nodos quedan distintos sin que nadie lo advierta:',
+    altering_how: 'Para que no actúen sobre lo que escribe PetrelMesh, su cuerpo debe comenzar con:',
+    open_warn: 'La captura cambió en {node} mientras había {n} conexión(es) abierta(s). Lo que esos programas escriban con sentencias ya preparadas NO se replica hasta que vuelvan a conectarse. Reinícielos:',
+    tip_refresh: 'Vuelve a consultar el estado de enlaces, nodos, filas sin aplicar y conflictos.',
+    tip_pending: 'Filas modificadas en el origen que el destino todavía no recibió.',
+    tip_applied: 'Filas escritas en el destino desde que se inició el servicio.',
+    tip_owed: 'Filas recibidas que no se pudieron escribir: estaban en uso, falta un permiso o el destino las rechaza. Se reintentan automáticamente y no se pierden.',
+    tip_conf: 'Dos nodos modificaron la misma fila sin conocer el cambio del otro. Una modificación prevaleció en todos los nodos; la otra se guarda aquí y se puede restaurar.',
     tip_cycle: 'Duración del último lote de este enlace.',
-    tip_clock: 'Diferencia entre el reloj de ese servidor y el de este equipo. De él depende qué edición es la más reciente.',
-    tip_events: 'Con eventos, Firebird avisa en el momento que algo cambió. Sin ellos, los cambios se buscan en cada intervalo.',
-    tip_pause: 'Pausa este enlace. Los cambios se siguen anotando y se envían al reanudarlo.',
-    tip_wake: 'Busca cambios ya, sin esperar al intervalo.',
+    tip_clock: 'Diferencia entre el reloj de ese servidor y el de este equipo. Determina qué modificación es la más reciente.',
+    tip_events: 'Con eventos, Firebird avisa en el momento en que algo cambió. Sin ellos, los cambios se buscan en cada intervalo.',
+    tip_pause: 'Pausa este enlace. Los cambios se siguen registrando y se envían al reanudarlo.',
+    tip_wake: 'Busca cambios de inmediato, sin esperar al próximo intervalo.',
     tip_sync: 'Compara los dos nodos por completo y resuelve las diferencias.',
-    tip_accept: 'Lo que quedó está bien. Sólo marca el conflicto como resuelto.',
-    tip_restore: 'Vuelve a escribir la edición guardada, como una edición nueva de ese nodo.',
-    tip_init_db: 'Crea o actualiza lo que PetrelMesh necesita en esta base: tablas de control, usuario que replica y triggers de captura. Repetilo después de cambiar tablas o enlaces.',
-    tip_audit_trig: 'Comprueba que los triggers de la aplicación no repitan su trabajo cuando escribe la replicación.',
-    tip_patch_trig: 'Agrega a esos triggers una condición para que no hagan nada cuando escribe la replicación.',
-    tip_conf_policy: 'Qué pasa cuando los dos nodos cambiaron la fila antes de enterarse del otro. La edición que no queda se guarda siempre en Conflictos.',
-    tip_init_sync: 'Sólo para filas que difieren cuando el enlace empieza y nada dice cuál vale. Una tabla vacía se llena siempre.',
-    tip_gc_interval: 'Cada cuánto se borra de las tablas de control lo que todos los nodos ya tienen.',
-    tip_retention: 'Tiene que superar la edad del backup más viejo que restaurarías.',
-    tip_offline: 'Pasado este tiempo sin noticias de un nodo, se dejan de guardar sus cambios pendientes y al volver hay que conciliarlo.',
-    tip_clock_warn: 'Se avisa en el log cuando un servidor se aleja más que esto de la hora correcta.',
-    tip_clock_max: 'Con un reloj tan corrido no se puede saber qué edición es la más reciente. El nodo deja de enviar cambios hasta que se corrija.',
-    tip_ibatch: 'Envía las filas en grupos (Firebird 4 y 5). Es más rápido; Firebird 3 trabaja siempre fila por fila.',
-    page_title: 'PetrelMesh — Monitor y Configurador Firebird',
-    hdr_sub: 'Replicador lógico multi-master Firebird 3 / 4 / 5 · Monitor y Configurador',
+    tip_accept: 'La modificación que prevaleció es correcta. Solo marca el conflicto como resuelto.',
+    tip_restore: 'Vuelve a escribir la modificación guardada, como una modificación nueva de ese nodo.',
+    tip_init_db: 'Crea o actualiza lo que PetrelMesh necesita en esta base de datos: tablas de control, usuario de replicación y triggers de captura. Repita este paso después de cambiar tablas o enlaces.',
+    tip_audit_trig: 'Comprueba que los triggers de la aplicación no repitan su trabajo cuando escribe el replicador.',
+    tip_patch_trig: 'Agrega a esos triggers una condición para que no actúen cuando escribe el replicador.',
+    tip_conf_policy: 'Qué ocurre cuando los dos nodos modificaron la fila antes de conocer el cambio del otro. La modificación descartada se guarda siempre en Conflictos.',
+    tip_init_sync: 'Solo para las filas que difieren cuando el enlace comienza y ninguna versión indica cuál es la correcta. Una tabla vacía se llena siempre.',
+    tip_gc_interval: 'Frecuencia con que se elimina de las tablas de control lo que todos los nodos ya recibieron.',
+    tip_retention: 'Debe superar la antigüedad de la copia de seguridad más vieja que se restauraría.',
+    tip_offline: 'Pasado este tiempo sin conexión con un nodo, se dejan de conservar sus cambios pendientes, y al volver se lo concilia por completo.',
+    tip_clock_warn: 'Se registra una advertencia en el log cuando el reloj de un servidor se desvía más que este valor.',
+    tip_clock_max: 'Con un reloj tan desviado no se puede determinar qué modificación es la más reciente. El nodo deja de enviar cambios hasta que se corrija.',
+    tip_ibatch: 'Envía las filas en grupos (Firebird 4 y 5), lo que es más rápido. Con Firebird 3 se envían siempre una por una.',
+    page_title: 'PetrelMesh — Monitor y configurador',
+    hdr_sub: 'Replicador multimaestro para Firebird 3 / 4 / 5 · Monitor y configurador',
     dirty_pill: 'Cambios sin guardar',
-    btn_save_reload: 'Guardar y recargar motor',
+    btn_save_reload: 'Guardar y recargar el motor',
     btn_refresh: 'Actualizar',
     tab_monitor: 'Monitor',
-    tab_nodes: 'Nodos y Provisioning',
-    tab_links: 'Enlaces y Tablas',
-    tab_settings: 'Configuración General',
-    tab_logs: 'Logs en vivo',
+    tab_nodes: 'Nodos',
+    tab_links: 'Enlaces y tablas',
+    tab_settings: 'Configuración general',
+    tab_logs: 'Log en tiempo real',
     th_link: 'Enlace',
     th_src_dst: 'Origen → Destino',
     th_engines: 'Motores',
@@ -705,97 +705,97 @@ R"HTML(
     th_charset: 'Charset',
     th_wirecrypt: 'WireCrypt',
     th_int_batch: 'Intervalo / Lote',
-    th_tbl_rules: 'Reglas Tabla',
+    th_tbl_rules: 'Reglas por tabla',
     nodes_title: 'Nodos Firebird configurados',
-    btn_new_node: '+ Nuevo Nodo',
-    lbl_node_id: 'ID del Nodo',
-    ph_node_id: 'EJ: HQ',
-    lbl_node_db: 'Cadena de Conexión (host:ruta)',
-    lbl_node_user: 'Usuario Replicación',
-    lbl_node_pwd: 'Contraseña Replicación',
-    lbl_node_suser: 'Usuario Admin (SYSDBA)',
-    lbl_node_spwd: 'Contraseña Admin',
+    btn_new_node: '+ Nuevo nodo',
+    lbl_node_id: 'ID del nodo',
+    ph_node_id: 'Ej.: HQ',
+    lbl_node_db: 'Cadena de conexión (host:ruta)',
+    lbl_node_user: 'Usuario de replicación',
+    lbl_node_pwd: 'Contraseña de replicación',
+    lbl_node_suser: 'Usuario administrador (SYSDBA)',
+    lbl_node_spwd: 'Contraseña del administrador',
     ph_keep_pwd: '(dejar vacío para conservar)',
     lbl_node_cs: 'Charset',
     lbl_node_wc: 'WireCrypt',
     lbl_node_ac: 'AuthClient',
-    btn_apply_draft: 'Aplicar en borrador',
+    btn_apply_draft: 'Aplicar en el borrador',
     btn_cancel: 'Cancelar',
-    node_out_title: 'Resultado de operación / auditoría de nodo',
-    links_title: 'Enlaces de Replicación configurados',
-    btn_new_link: '+ Nuevo Enlace',
-    lbl_link_id: 'ID del Enlace',
+    node_out_title: 'Resultado de la operación o auditoría del nodo',
+    links_title: 'Enlaces de replicación configurados',
+    btn_new_link: '+ Nuevo enlace',
+    lbl_link_id: 'ID del enlace',
     lbl_link_desc: 'Descripción',
-    lbl_link_src: 'Nodo Origen',
-    lbl_link_dst: 'Nodo Destino',
-    lbl_link_poll: 'Poll (ms)',
-    lbl_link_batch: 'Tamaño Lote',
-    lbl_link_excl: 'Tablas Excluidas (coma)',
+    lbl_link_src: 'Nodo de origen',
+    lbl_link_dst: 'Nodo de destino',
+    lbl_link_poll: 'Intervalo (ms)',
+    lbl_link_batch: 'Tamaño del lote',
+    lbl_link_excl: 'Tablas excluidas (separadas por comas)',
     chk_link_en: 'Enlace habilitado',
-    chk_link_ibatch: 'Usar API IBatch (FB 4/5)',
-    schema_picker_title: 'Selector visual de Tablas, Columnas y PKs (Origen)',
-    btn_load_schema: 'Cargar esquema desde origen',
+    chk_link_ibatch: 'Usar la API IBatch (FB 4/5)',
+    schema_picker_title: 'Selector de tablas, columnas y claves (origen)',
+    btn_load_schema: 'Cargar esquema desde el origen',
     btn_check_all: 'Marcar todas',
-    btn_uncheck_all: 'Solo todas por defecto (sin filtro)',
-    btn_apply_link_draft: 'Aplicar enlace en borrador',
-    settings_title: 'Configuración General, Web y Logs',
-    lbl_inst: 'Nombre de Instancia',
-    lbl_fbc: 'Ruta fbclient.dll (opcional)',
-    lbl_whost: 'Host Web',
-    lbl_wport: 'Puerto Web',
-    lbl_wlang: 'Idioma de interfaz',
-    opt_lang_auto: 'Automático (SO / navegador)',
-    lbl_lglvl: 'Nivel Log',
-    lbl_lgdir: 'Directorio Logs',
+    btn_uncheck_all: 'Replicar todas (sin filtro)',
+    btn_apply_link_draft: 'Aplicar enlace en el borrador',
+    settings_title: 'Configuración general, web y log',
+    lbl_inst: 'Nombre de la instancia',
+    lbl_fbc: 'Ruta de fbclient (opcional)',
+    lbl_whost: 'Dirección del panel web',
+    lbl_wport: 'Puerto del panel web',
+    lbl_wlang: 'Idioma',
+    opt_lang_auto: 'Automático (sistema / navegador)',
+    lbl_lglvl: 'Nivel del log',
+    lbl_lgdir: 'Carpeta del log',
     btn_apply_settings: 'Aplicar y guardar configuración',
-    logs_title: 'Logs en tiempo real',
+    logs_title: 'Log en tiempo real',
     ph_log_filter: 'Filtrar texto...',
     chk_log_pause: 'Pausar',
-    btn_log_refresh: 'Refrescar',
-    prompt_token: 'Ingrese auth_token para la API:',
-    save_ok: 'Configuración guardada en {path} y motor recargado.',
-    save_restart: ' (Cambios en Web/Logs/fbclient requieren reiniciar el proceso).',
+    btn_log_refresh: 'Actualizar',
+    prompt_token: 'Ingrese el auth_token de la API:',
+    save_ok: 'Configuración guardada en {path}; se recargó el motor.',
+    save_restart: ' Los cambios en web, log o fbclient requieren reiniciar el proceso.',
     save_err: 'Error al guardar: {err}',
     unknown: 'desconocido',
     btn_edit: 'Editar',
     btn_test: 'Probar',
-    btn_audit_trig: 'Auditar Triggers',
-    btn_patch_trig: 'Parchear Triggers',
+    btn_audit_trig: 'Auditar triggers',
+    btn_patch_trig: 'Corregir triggers',
     btn_sequences: 'Secuencias',
     btn_delete: 'Eliminar',
-    btn_edit_tables: 'Editar / Tablas',
+    btn_edit_tables: 'Editar / tablas',
     all_tables: 'Todas',
     n_tables: '{n} tabla(s)',
-    node_new_title: 'Nuevo Nodo',
-    node_edit_title: 'Editar Nodo: {id}',
-    node_req_err: 'ID y Cadena de Conexión son obligatorios',
-    confirm_del_node: '¿Eliminar nodo {id}?',
+    node_new_title: 'Nuevo nodo',
+    node_edit_title: 'Editar nodo: {id}',
+    node_req_err: 'El ID y la cadena de conexión son obligatorios',
+    confirm_del_node: '¿Eliminar el nodo {id}?',
     running_act: 'Ejecutando {act} en {id}...',
-    link_new_title: 'Nuevo Enlace',
-    link_edit_title: 'Editar Enlace: {id}',
-    schema_hint_new: 'Presioná "Cargar esquema desde origen" para inspeccionar tablas, PKs y columnas reales, o dejá sin reglas para replicar todas las tablas con PK automáticamente.',
-    schema_hint_all: 'Sin reglas específicas (replica todas las tablas con PK). Presioná "Cargar esquema desde origen" para elegir tablas/columnas.',
-    schema_hint_rules: 'Reglas actuales ({n} tabla/s). Presioná "Cargar esquema desde origen" para editar columnas visualmente.',
-    pick_src_node: 'Seleccioná un nodo origen',
+    link_new_title: 'Nuevo enlace',
+    link_edit_title: 'Editar enlace: {id}',
+    schema_hint_new: 'Presione "Cargar esquema desde el origen" para ver las tablas, claves y columnas reales, o deje el enlace sin reglas para replicar todas las tablas con clave primaria.',
+    schema_hint_all: 'Sin reglas específicas (se replican todas las tablas con clave primaria). Presione "Cargar esquema desde el origen" para elegir tablas y columnas.',
+    schema_hint_rules: 'Reglas actuales: {n} tabla(s). Presione "Cargar esquema desde el origen" para editar las columnas.',
+    pick_src_node: 'Seleccione un nodo de origen',
     loading_meta: 'Cargando metadatos desde {id}...',
-    conn_failed: 'falló conexión',
+    conn_failed: 'falló la conexión',
     keyless_tag: 'no se replica: sin clave primaria',
     keyless_warn: '{n} tabla(s) NO se replican porque no tienen clave primaria: {list}',
-    perm_how: 'Un administrador de esa base puede darlos con lo siguiente. Después repetí este paso, porque puede faltar alguno más:',
-    perm_err: 'No se pudieron revisar los permisos de {user}, el usuario que replica, en el nodo {node}: {err}',
-    ph_dst_tbl: 'Tabla destino (opcional)',
-    link_req_err: 'ID, Origen y Destino son obligatorios',
-    confirm_del_link: '¿Eliminar enlace {id}?',
+    perm_how: 'Un administrador de esa base de datos puede otorgarlos con lo siguiente. Después repita este paso, porque puede faltar algún otro:',
+    perm_err: 'No se pudieron comprobar los permisos de {user}, el usuario de replicación, en el nodo {node}: {err}',
+    ph_dst_tbl: 'Tabla de destino (opcional)',
+    link_req_err: 'El ID, el origen y el destino son obligatorios',
+    confirm_del_link: '¿Eliminar el enlace {id}?',
     btn_resume: 'Reanudar',
     btn_pause: 'Pausar',
-    empty_links: 'Sin enlaces configurados todavía. Agregá tus nodos y enlaces en las pestañas Nodos y Enlaces.',
-    empty_nodes: 'Sin nodos Firebird configurados todavía. Hacé clic en "+ Nuevo Nodo" para comenzar.',
-    empty_cfg_links: 'Sin enlaces configurados todavía. Hacé clic en "+ Nuevo Enlace" para conectar dos nodos.',
+    empty_links: 'Todavía no hay enlaces configurados. Agregue los nodos y enlaces en las pestañas correspondientes.',
+    empty_nodes: 'Todavía no hay nodos configurados. Presione "+ Nuevo nodo" para comenzar.',
+    empty_cfg_links: 'Todavía no hay enlaces configurados. Presione "+ Nuevo enlace" para conectar dos nodos.',
     btn_retry: 'Reintentar',
-    tip_save_reload: 'Guarda los cambios en petrelmesh.toml y recarga nodos y enlaces en caliente.',
+    tip_save_reload: 'Guarda los cambios en petrelmesh.toml y recarga nodos y enlaces sin detener el servicio.',
     tip_resume: 'Reanuda este enlace pausado.',
-    tip_test_node: 'Verifica la conectividad de red y las credenciales contra esta base Firebird.',
-    tip_sequences: 'Audita generadores/secuencias entre nodos para prevenir colisiones de IDs en multi-master.',
+    tip_test_node: 'Comprueba la conexión y las credenciales de esta base de datos.',
+    tip_sequences: 'Revisa las secuencias de los nodos para prevenir claves repetidas entre ellos.',
   }
 };
 )HTML"
@@ -837,6 +837,7 @@ function setUiLang(lang) {
   localStorage.setItem('petrelmesh_lang', lang);
   currentLang = lang;
   applyTranslations();
+  refreshAll();
 }
 function applyTranslations() {
   document.documentElement.lang = currentLang;
@@ -891,23 +892,6 @@ function badgeFor(st) {
 function when(ms) {
   return ms > 0 ? new Date(ms).toLocaleString(currentLang) : '-';
 }
-// The engine explains in Spanish why a table cannot replicate.
-const PROBLEMS_EN = [
-  [/^no existe$/, 'it does not exist'],
-  [/^dos enlaces la identifican con columnas distintas$/, 'two links identify its rows by different columns'],
-  [/^no tiene clave primaria$/, 'it has no primary key'],
-  [/^falta la columna de clave (.*)$/, 'key column $1 is missing'],
-  [/^la columna de clave (.*) admite nulos$/, 'key column $1 allows nulls'],
-  [/^la columna de clave (.*) es de un tipo que no puede identificar filas$/, 'the type of key column $1 cannot identify rows'],
-  [/^la columna de clave (.*) ignora acentos y no se pudo saber cuales$/, 'key column $1 ignores accents and it was not possible to find out which ones'],
-  [/^ningun indice unico garantiza que las columnas de clave no se repitan$/, 'no unique index guarantees that the key columns do not repeat'],
-  [/^la clave puede ocupar (.*) bytes y el tamano de pagina de la base admite (.*)$/, 'the key may take $1 bytes and the page size of the database allows $2'],
-];
-function problemText(p) {
-  if (currentLang === 'es') return p;
-  const m = PROBLEMS_EN.find(([re]) => re.test(p));
-  return m ? p.replace(m[0], m[1]) : p;
-}
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
@@ -916,7 +900,7 @@ function switchTab(name) {
   if ((name === 'nodes' || name === 'links' || name === 'settings') && !appCfg) loadConfig();
 }
 async function api(path, method = 'GET', bodyObj = null) {
-  const opts = { method, headers: {} };
+  const opts = { method, headers: { 'X-PetrelMesh-Language': currentLang } };
   const tok = localStorage.getItem('petrelmesh_token');
   if (tok) opts.headers['Authorization'] = 'Bearer ' + tok;
   if (bodyObj !== null) {
@@ -1106,7 +1090,7 @@ async function nodeAction(idx, act) {
   if (bad.length) {
     const w = t('no_replica', { node: n.id, n: bad.length });
     warns.push(w);
-    details.push(w + '\n' + bad.map(b => '  ' + b.table + ': ' + problemText(b.problem)).join('\n'));
+    details.push(w + '\n' + bad.map(b => '  ' + b.table + ': ' + b.problem).join('\n'));
   }
   const altering = res.altering_triggers || [];
   if (altering.length) {

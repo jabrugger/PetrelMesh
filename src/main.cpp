@@ -1,5 +1,6 @@
 #include "core/config.hpp"
 #include "core/logger.hpp"
+#include "core/messages.hpp"
 #include "engine/compare.hpp"
 #include "engine/coordinator.hpp"
 #include "engine/node_admin.hpp"
@@ -27,14 +28,31 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace fs = std::filesystem;
+
+using petrelmesh::localize;
+using petrelmesh::tr;
 
 namespace {
 
+// The texts are UTF-8. The console goes back to its own code page at the end.
+class Utf8Console {
+#ifdef _WIN32
+public:
+    Utf8Console() : previous_(GetConsoleOutputCP()) { if (previous_) SetConsoleOutputCP(CP_UTF8); }
+    ~Utf8Console() { if (previous_) SetConsoleOutputCP(previous_); }
+
+private:
+    UINT previous_;
+#endif
+};
+
 void print_help() {
-    std::cout <<
-        "PetrelMesh " PETRELMESH_VERSION " - Replicador logico nativo C++20 para Firebird 3 / 4 / 5\n\n"
-        "Uso:\n"
+    std::cout << "PetrelMesh " PETRELMESH_VERSION " - " << tr("Multi-master replicator for Firebird 3, 4 and 5") << "\n\n" << tr("Usage:") << "\n"
         "  petrelmesh run --config <petrelmesh.toml>\n"
         "  petrelmesh ui [--config <petrelmesh.toml>] [--host 127.0.0.1] [--port 8090]\n"
         "  petrelmesh init-db --config <petrelmesh.toml> [--node <NODE_ID>]\n"
@@ -61,6 +79,11 @@ bool has_flag(const std::vector<std::string>& args, const std::string& flag) {
         if (a == flag) return true;
     }
     return false;
+}
+
+void print_usage(const std::string& usage, const std::vector<std::string>& details = {}) {
+    std::cerr << tr("Usage:") << " petrelmesh " << usage << "\n";
+    for (const auto& d : details) std::cerr << "  " << d << "\n";
 }
 
 void init_fb_and_log(const petrelmesh::AppConfig& cfg, bool to_console = true) {
@@ -121,15 +144,14 @@ std::string one_line(std::string s) {
 void print_missing_permissions(const petrelmesh::NodeConfig& node, const petrelmesh::PermissionReport& rep) {
     if (rep.ok()) return;
     if (!rep.error.empty()) {
-        std::cout << "  ATENCION: no se pudieron revisar los permisos de " << rep.user << ", el usuario que replica, en el nodo " << node.id
-                  << ":\n    " << rep.error << "\n";
+        std::cout << "  " << tr("WARNING: the permissions of {}, the user that replicates, could not be checked in node {}:", rep.user, node.id)
+                  << "\n    " << localize(rep.error) << "\n";
         return;
     }
-    std::cout << "  ATENCION: en el nodo " << node.id << " al usuario " << rep.user << " le faltan permisos en " << rep.tables.size()
-              << " tabla(s). Los cambios de esas tablas\n"
-                 "  quedan pendientes hasta que los tenga. Un administrador de esa base puede darlos con:\n";
+    std::cout << "  " << tr("WARNING: in node {}, user {} lacks permissions on {} table(s).", node.id, rep.user, rep.tables.size()) << "\n  "
+              << tr("The changes of those tables wait until it has them. An administrator of that database can grant them with:") << "\n";
     for (const auto& g : rep.grants) std::cout << "    " << g << ";\n";
-    std::cout << "  Despues ejecuta este comando otra vez, porque puede faltar algun permiso mas.\n";
+    std::cout << "  " << tr("Then run this command again, because another permission may be missing.") << "\n";
 }
 
 // Exit code 1 when some node could not be prepared.
@@ -138,40 +160,41 @@ int cmd_init_db(const petrelmesh::AppConfig& cfg, const std::string& node_filter
     int rc = 0;
     for (const auto& node : cfg.nodes) {
         if (!node_filter.empty() && node.id != node_filter) continue;
-        std::cout << "Preparando el nodo " << node.id << " (" << node.database << ")...\n";
+        std::cout << tr("Preparing node {} ({})...", node.id, node.database) << "\n";
         try {
             const auto r = petrelmesh::prepare_node(cfg, node);
-            std::cout << "  Firebird " << r.engine << ". Tablas que se replican: " << r.triggers << ".\n";
+            std::cout << "  " << tr("Firebird {}. Tables that replicate: {}.", r.engine, r.triggers) << "\n";
             if (!r.problems.empty()) {
-                std::cout << "  ATENCION: " << r.problems.size() << " tabla(s) NO se replican:\n";
-                for (const auto& p : r.problems) std::cout << "    - " << p.name << ": " << p.problem << "\n";
-                std::cout << "  Una tabla necesita una clave primaria, o que se indiquen sus columnas unicas en pk_columns.\n"
-                             "  Si no hace falta replicarla, ponela en exclude_tables y este aviso desaparece.\n";
+                std::cout << "  " << tr("WARNING: {} table(s) do NOT replicate:", r.problems.size()) << "\n";
+                for (const auto& p : r.problems) std::cout << "    - " << p.name << ": " << localize(p.problem) << "\n";
+                std::cout << "  " << tr("A table needs a primary key, or its unique columns declared in pk_columns.") << "\n  "
+                          << tr("If it does not have to replicate, add it to exclude_tables and this warning disappears.") << "\n";
             }
             print_missing_permissions(node, r.permissions);
             if (!r.altering_triggers.empty()) {
-                std::cout << "  ATENCION: " << r.altering_triggers.size() << " trigger(s) modifican la fila que se escribe. Si tambien lo hacen con las que llegan de otro\n"
-                             "  nodo, los nodos quedan distintos sin que nadie lo note:\n";
+                std::cout << "  " << tr("WARNING: {} trigger(s) modify the row that is being written.", r.altering_triggers.size()) << "\n  "
+                          << tr("If they also do it with the rows that come from another node, the nodes end up different and nobody notices:") << "\n";
                 for (const auto& t : r.altering_triggers) {
-                    std::cout << "    - " << t.name << " (tabla " << t.table << ")";
-                    for (size_t i = 0; i < t.columns.size(); ++i) std::cout << (i ? ", " : ": cambia ") << t.columns[i];
-                    std::cout << (t.columns.empty() ? ": hace UPDATE sobre su propia tabla" : "") << "\n";
+                    std::string columns;
+                    for (const auto& c : t.columns) columns += (columns.empty() ? "" : ", ") + c;
+                    std::cout << "    - " << (columns.empty() ? tr("{} (table {}): it updates its own table", t.name, t.table)
+                                                              : tr("{} (table {}): it changes {}", t.name, t.table, columns)) << "\n";
                 }
-                std::cout << "  Para que no actuen sobre lo que escribe PetrelMesh, su cuerpo tiene que empezar con:\n"
-                             "    IF (RDB$GET_CONTEXT('USER_SESSION', 'PETRELMESH_ACTIVE') = '1') THEN EXIT;\n"
-                             "  audit-triggers --patch lo agrega a todos los triggers de la aplicacion; revisalos antes con audit-triggers.\n";
+                std::cout << "  " << tr("For them not to act on what PetrelMesh writes, their body has to begin with:") << "\n"
+                          << "    IF (RDB$GET_CONTEXT('USER_SESSION', 'PETRELMESH_ACTIVE') = '1') THEN EXIT;\n  "
+                          << tr("audit-triggers --patch adds it to all the triggers of the application; review them first with audit-triggers.") << "\n";
             }
             if (!r.open_connections.empty()) {
-                std::cout << "  ATENCION: la captura cambio mientras habia " << r.open_connections.size() << " conexion(es) abiertas. Lo que esos programas\n"
-                             "  escriban con sentencias que ya tenian preparadas NO se replica hasta que se conecten de nuevo.\n"
-                             "  Reinicialos antes de poner en marcha los enlaces:\n";
+                std::cout << "  " << tr("WARNING: the capture changed while {} connection(s) were open.", r.open_connections.size()) << "\n  "
+                          << tr("What those programs write with statements that they had already prepared does NOT replicate until they connect again.")
+                          << "\n  " << tr("Restart them before starting the links:") << "\n";
                 std::map<std::string, int> times;
                 for (const auto& c : r.open_connections) ++times[c];
                 for (const auto& [who, n] : times) std::cout << "    - " << who << (n > 1 ? " x" + std::to_string(n) : "") << "\n";
             }
         } catch (const std::exception& ex) {
             rc = 1;
-            std::cerr << "  ERROR: " << ex.what() << "\n";
+            std::cerr << "  ERROR: " << localize(ex.what()) << "\n";
         }
     }
     return rc;
@@ -183,34 +206,32 @@ int cmd_audit_triggers(const petrelmesh::AppConfig& cfg, const std::string& node
     int patch_failures = 0;
     for (const auto& node : cfg.nodes) {
         if (!node_filter.empty() && node.id != node_filter) continue;
-        std::cout << "Auditando triggers de negocio en nodo " << node.id << "...\n";
+        std::cout << tr("Checking the triggers of the application in node {}...", node.id) << "\n";
         petrelmesh::FbConnection conn;
         conn.connect(node, do_patch && !node.sysdba_password.empty());
         auto items = petrelmesh::SchemaAudit::audit_business_triggers(conn, node.user);
         for (const auto& it : items) {
             if (it.has_guard) continue;
             ++unguarded_total;
-            std::cout << "  [SIN GUARDIA] " << it.trigger.table_name << "." << it.trigger.name << "\n";
+            std::cout << "  [" << tr("NO GUARD") << "] " << it.trigger.table_name << "." << it.trigger.name << "\n";
             if (do_patch) {
                 if (it.patched_ddl.empty()) {
                     ++patch_failures;
-                    std::cerr << "    [ERROR] No se pudo generar parche automatico para "
-                              << it.trigger.table_name << "." << it.trigger.name << "\n";
+                    std::cerr << "    " << tr("ERROR: the guard cannot be added automatically to {}.{}", it.trigger.table_name, it.trigger.name) << "\n";
                 } else {
                     try {
                         conn.execute_immediate(it.patched_ddl);
-                        std::cout << "    -> Parcheado con guardia PETRELMESH_ACTIVE.\n";
+                        std::cout << "    -> " << tr("Guard PETRELMESH_ACTIVE added.") << "\n";
                     } catch (const std::exception& ex) {
                         ++patch_failures;
-                        std::cerr << "    [ERROR] Fallo aplicando parche a "
-                                  << it.trigger.table_name << "." << it.trigger.name << ": " << ex.what() << "\n";
+                        std::cerr << "    " << tr("ERROR: the guard could not be added to {}.{}: {}", it.trigger.table_name, it.trigger.name, localize(ex.what())) << "\n";
                     }
                 }
             }
         }
     }
     if (unguarded_total == 0) {
-        std::cout << "Todos los triggers de negocio tienen guardia de replicacion.\n";
+        std::cout << tr("All the triggers of the application have the guard.") << "\n";
     }
     return ((unguarded_total > 0 && !do_patch) || patch_failures > 0) ? 2 : 0;
 }
@@ -219,20 +240,20 @@ int cmd_audit_sequences(const petrelmesh::AppConfig& cfg, const std::string& nod
     init_fb_and_log(cfg, true);
     for (const auto& node : cfg.nodes) {
         if (!node_filter.empty() && node.id != node_filter) continue;
-        std::cout << "Auditando secuencias en nodo " << node.id << "...\n";
+        std::cout << tr("Checking the sequences in node {}...", node.id) << "\n";
         petrelmesh::FbConnection conn;
         conn.connect(node, false);
         auto seqs = petrelmesh::SchemaAudit::audit_sequences(conn);
         if (seqs.empty()) {
-            std::cout << "  Sin secuencias de usuario.\n";
+            std::cout << "  " << tr("It has no sequences.") << "\n";
             continue;
         }
         for (const auto& s : seqs) {
             std::cout << "  " << std::left << std::setw(32) << s.name
-                      << " val=" << std::setw(12) << s.current_value
-                      << " inc=" << s.increment;
+                      << "  " << tr("value") << "=" << std::setw(12) << s.current_value
+                      << " " << tr("increment") << "=" << s.increment;
             if (s.collision_risk) {
-                std::cout << "  [AVISO] INCREMENT=1 (riesgo de colision en multi-master; usar INCREMENT BY N o rangos)";
+                std::cout << "  " << tr("WARNING: two nodes may generate the same value; use INCREMENT BY with the number of nodes, or ranges");
             }
             std::cout << "\n";
         }
@@ -245,8 +266,8 @@ int cmd_sync(const petrelmesh::AppConfig& cfg, const std::string& link_id, const
     std::optional<petrelmesh::InitialSync> choice;
     if (!mode.empty()) choice = petrelmesh::parse_initial_sync(mode);
     petrelmesh::request_sync(cfg, link_id, choice);
-    std::cout << "Pedido anotado. El enlace " << link_id << " concilia sus dos nodos en cuanto lo atienda el servicio; el avance se ve con:\n"
-                 "  petrelmesh status\n";
+    std::cout << tr("Requested. Link {} reconciles its two nodes as soon as the service attends it; see the progress with:", link_id)
+              << "\n  petrelmesh status\n";
     return 0;
 }
 
@@ -264,7 +285,7 @@ int for_each_node(const petrelmesh::AppConfig& cfg, const std::string& only,
             if (petrelmesh::ControlSchema::is_installed(db.conn())) fn(n, db);
         } catch (const std::exception& ex) {
             rc = 1;
-            std::cerr << n.id << ": " << ex.what() << "\n";
+            std::cerr << n.id << ": " << localize(ex.what()) << "\n";
         }
     }
     return rc;
@@ -276,13 +297,13 @@ int cmd_owed(const petrelmesh::AppConfig& cfg, int limit, bool retry) {
     const int rc = for_each_node(cfg, "", [&](const petrelmesh::NodeConfig& n, petrelmesh::DbSession& db) {
         for (const auto& o : petrelmesh::list_owed(db, n.id, limit)) {
             ++found;
-            std::cout << o.link << "  " << o.table << " [" << o.key << "]  desde " << readable_time(o.since_ms) << ", " << o.attempts << " intento(s)\n    "
-                      << (o.error.empty() ? "la fila estaba en uso" : one_line(o.error)) << "\n";
+            std::cout << o.link << "  " << o.table << " [" << o.key << "]  " << tr("since {}, {} attempt(s)", readable_time(o.since_ms), o.attempts) << "\n    "
+                      << (o.error.empty() ? tr("the row was in use") : one_line(localize(o.error))) << "\n";
         }
         if (retry) petrelmesh::retry_owed(db);
     });
-    if (!found) std::cout << "No hay filas pendientes de aplicar.\n";
-    else if (retry) std::cout << "Se vuelven a intentar ahora.\n";
+    if (!found) std::cout << tr("There are no rows waiting to be applied.") << "\n";
+    else if (retry) std::cout << tr("They will be tried again now.") << "\n";
     return rc;
 }
 
@@ -294,12 +315,13 @@ int cmd_conflicts(const petrelmesh::AppConfig& cfg, bool all, int limit) {
     const int rc = for_each_node(cfg, "", [&](const petrelmesh::NodeConfig& n, petrelmesh::DbSession& db) {
         for (const auto& c : petrelmesh::list_conflicts(db, n.id, !all, limit, names)) {
             ++found;
-            std::cout << c.node << " #" << c.id << (c.status == 'O' ? "  A REVISAR" : c.status == 'R' ? "  resuelto" : "") << "  " << c.table << " [" << c.key
-                      << "]\n    quedo la edicion de " << (c.winner.empty() ? "otro nodo" : c.winner) << " (" << readable_time(c.won_ms) << "); se guardo la de "
-                      << c.node << " (" << readable_time(c.lost_ms) << "): " << (c.lost_row.empty() ? "un borrado" : c.lost_row) << "\n";
+            std::cout << c.node << " #" << c.id << (c.status == 'O' ? "  " + tr("TO REVIEW") : c.status == 'R' ? "  " + tr("resolved") : "") << "  "
+                      << c.table << " [" << c.key << "]\n    "
+                      << tr("the edit of {} stayed ({}); the one of {} was stored ({}): {}", c.winner.empty() ? tr("another node") : c.winner,
+                            readable_time(c.won_ms), c.node, readable_time(c.lost_ms), c.lost_row.empty() ? tr("a deletion") : c.lost_row) << "\n";
         }
     });
-    if (!found) std::cout << (all ? "No hubo conflictos.\n" : "No hay conflictos por revisar (--all muestra todos).\n");
+    if (!found) std::cout << (all ? tr("There were no conflicts.") : tr("There are no conflicts to review (--all shows all of them).")) << "\n";
     return rc;
 }
 
@@ -310,13 +332,13 @@ int cmd_compare(const petrelmesh::AppConfig& cfg, const std::string& link_id, co
     const auto* src_node = link ? cfg.find_node(link->source) : nullptr;
     const auto* dst_node = link ? cfg.find_node(link->target) : nullptr;
     if (!src_node || !dst_node) {
-        std::cerr << "Enlace desconocido, o con un nodo que no existe: " << link_id << "\n";
+        std::cerr << tr("Unknown link, or one of its nodes does not exist: {}", link_id) << "\n";
         return 1;
     }
     petrelmesh::FbConnection src, dst;
     petrelmesh::connect_pair_normalized(*src_node, *dst_node, src, dst);
-    std::cout << "Comparando " << link->source << " (FB " << src.engine_version_str() << ") con " << link->target << " (FB "
-              << dst.engine_version_str() << "), enlace " << link_id << ". No se modifica nada.\n\n";
+    std::cout << tr("Comparing {} (FB {}) with {} (FB {}), link {}. Nothing is modified.", link->source, src.engine_version_str(), link->target,
+                    dst.engine_version_str(), link_id) << "\n\n";
 
     const auto results = petrelmesh::NodeComparer::run(src, dst, *link, opt);
     size_t width = 5;
@@ -326,39 +348,39 @@ int cmd_compare(const petrelmesh::AppConfig& cfg, const std::string& link_id, co
         std::cout << std::left << std::setw(static_cast<int>(width)) << t.source_table << "  ";
         if (!t.skipped.empty()) {
             ++skipped;
-            std::cout << "NO COMPARADA: " << t.skipped << "\n";
+            std::cout << tr("NOT COMPARED: {}", localize(t.skipped)) << "\n";
             continue;
         }
         std::cout << std::right << std::setw(10) << t.source_rows << " / " << std::left << std::setw(10) << t.target_rows << "  ";
         if (t.diffs.empty()) {
             ++equal;
-            std::cout << "igual";
+            std::cout << tr("equal");
         } else {
             ++different;
-            std::cout << (t.truncated ? "AL MENOS " : "") << t.diffs.size() << " DIFERENCIA(S)";
+            std::cout << (t.truncated ? tr("AT LEAST {} DIFFERENCE(S)", t.diffs.size()) : tr("{} DIFFERENCE(S)", t.diffs.size()));
         }
-        if (t.in_transit) std::cout << ", " << t.in_transit << " en camino que ya llegaron";
-        if (t.duplicate_keys) std::cout << ", " << t.duplicate_keys << " clave(s) repetida(s) sin comparar";
+        if (t.in_transit) std::cout << ", " << tr("{} were on their way and have arrived", t.in_transit);
+        if (t.duplicate_keys) std::cout << ", " << tr("{} repeated key(s) not compared", t.duplicate_keys);
         std::cout << "\n";
         if (!t.ignored_columns.empty()) {
-            std::cout << "    columnas que el enlace no replica:";
+            std::cout << "    " << tr("columns that the link does not replicate:");
             for (const auto& c : t.ignored_columns) std::cout << " " << c;
             std::cout << "\n";
         }
         for (size_t i = 0; i < t.diffs.size() && i < limit; ++i) {
             const auto& d = t.diffs[i];
             std::cout << "    " << d.key << ": ";
-            if (d.kind == petrelmesh::DiffKind::OnlySource) std::cout << "solo en " << link->source;
-            if (d.kind == petrelmesh::DiffKind::OnlyTarget) std::cout << "solo en " << link->target;
+            if (d.kind == petrelmesh::DiffKind::OnlySource) std::cout << tr("only in {}", link->source);
+            if (d.kind == petrelmesh::DiffKind::OnlyTarget) std::cout << tr("only in {}", link->target);
             if (d.kind == petrelmesh::DiffKind::Different) {
-                std::cout << "distinta en";
+                std::cout << tr("different in");
                 for (const auto& c : d.columns) std::cout << " " << c;
             }
-            std::cout << (d.moving ? " (se estaba modificando: no es concluyente)" : "") << "\n";
+            std::cout << (d.moving ? " " + tr("(it was being modified: not conclusive)") : "") << "\n";
         }
-        if (t.diffs.size() > limit) std::cout << "    ... y " << (t.diffs.size() - limit) << " mas (--limit)\n";
+        if (t.diffs.size() > limit) std::cout << "    " << tr("... and {} more (--limit)", t.diffs.size() - limit) << "\n";
     }
-    std::cout << "\nTablas iguales: " << equal << ". Con diferencias: " << different << ". No comparadas: " << skipped << ".\n";
+    std::cout << "\n" << tr("Equal tables: {}. With differences: {}. Not compared: {}.", equal, different, skipped) << "\n";
 
     if (different) {
         src.disconnect();
@@ -371,8 +393,8 @@ int cmd_compare(const petrelmesh::AppConfig& cfg, const std::string& link_id, co
             if (!petrelmesh::ControlSchema::is_installed(a.conn()) || !petrelmesh::ControlSchema::is_installed(b.conn())) continue;
             const auto s = petrelmesh::read_link_status(a, b, l);
             if (s.pending || s.owed) {
-                std::cout << "El enlace " << l.id << " tiene " << s.pending << " fila(s) por enviar y " << s.owed
-                          << " sin aplicar: parte de las diferencias puede ser atraso.\n";
+                std::cout << tr("Link {} has {} row(s) to send and {} not applied: some of the differences may be just delay.", l.id, s.pending, s.owed)
+                          << "\n";
             }
         }
     }
@@ -385,7 +407,7 @@ int cmd_status(const petrelmesh::AppConfig& cfg) {
     for (const auto& link : cfg.links) {
         std::cout << std::left << std::setw(20) << link.id << " " << link.source << " -> " << link.target;
         if (!link.enabled) {
-            std::cout << "  desactivado\n";
+            std::cout << "  " << tr("disabled") << "\n";
             continue;
         }
         try {
@@ -393,27 +415,27 @@ int cmd_status(const petrelmesh::AppConfig& cfg) {
             src.conn().connect(*cfg.find_node(link.source));
             dst.conn().connect(*cfg.find_node(link.target));
             if (!petrelmesh::ControlSchema::is_installed(src.conn()) || !petrelmesh::ControlSchema::is_installed(dst.conn())) {
-                std::cout << "  sin preparar: ejecute petrelmesh init-db\n";
+                std::cout << "  " << tr("not prepared: run petrelmesh init-db") << "\n";
                 continue;
             }
             const auto s = petrelmesh::read_link_status(src, dst, link);
             std::cout << "  FB " << s.source_engine << " / " << s.target_engine << "  ";
-            if (s.state == petrelmesh::LinkState::NeedsDecision) std::cout << "ESPERA UNA DECISION";
-            else if (s.state == petrelmesh::LinkState::Running) std::cout << "conciliado";
-            else std::cout << "falta conciliar";
-            std::cout << "  por enviar: " << s.pending << "  sin aplicar: " << s.owed;
-            if (s.owed_with_error) std::cout << " (" << s.owed_with_error << " con error)";
-            if (s.open_conflicts) std::cout << "  conflictos a revisar: " << s.open_conflicts;
+            if (s.state == petrelmesh::LinkState::NeedsDecision) std::cout << tr("WAITS FOR A DECISION");
+            else if (s.state == petrelmesh::LinkState::Running) std::cout << tr("reconciled");
+            else std::cout << tr("not reconciled yet");
+            std::cout << "  " << tr("to send: {}  not applied: {}", s.pending, s.owed);
+            if (s.owed_with_error) std::cout << " " << tr("({} with an error)", s.owed_with_error);
+            if (s.open_conflicts) std::cout << "  " << tr("conflicts to review: {}", s.open_conflicts);
             std::cout << "\n";
-            if (!s.note.empty()) std::cout << "    " << s.note << "\n";
+            if (!s.note.empty()) std::cout << "    " << localize(s.note) << "\n";
             if (const auto h = petrelmesh::PairClaim::holder(link.source < link.target ? src : dst, link.source, link.target)) {
-                std::cout << "    Lo atiende " << h->who << "; ultima senal: " << readable_time(h->at_ms) << "\n";
+                std::cout << "    " << tr("Attended by {}; last signal: {}", h->who, readable_time(h->at_ms)) << "\n";
             } else {
-                std::cout << "    Ningun proceso lo atiende\n";
+                std::cout << "    " << tr("No process attends it") << "\n";
             }
         } catch (const std::exception& ex) {
             rc = 1;
-            std::cout << "  ERROR: " << ex.what() << "\n";
+            std::cout << "  ERROR: " << localize(ex.what()) << "\n";
         }
     }
     return rc;
@@ -422,13 +444,14 @@ int cmd_status(const petrelmesh::AppConfig& cfg) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc < 2) {
+    const Utf8Console console;
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+    petrelmesh::set_language(petrelmesh::language_of_config(get_opt(args, "--config", "petrelmesh.toml")));
+    if (args.empty()) {
         print_help();
         return 1;
     }
-
-    std::vector<std::string> args;
-    for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
 
     const std::string cmd = args[0];
     if (cmd == "--help" || cmd == "-h" || cmd == "help") {
@@ -486,10 +509,10 @@ int main(int argc, char* argv[]) {
         if (cmd == "sync") {
             const std::string link_id = get_opt(args, "--link");
             if (link_id.empty()) {
-                std::cerr << "Uso: petrelmesh sync --config <petrelmesh.toml> --link <LINK_ID> [--mode replica|merge]\n"
-                             "  Vuelve a conciliar los dos nodos del enlace. Sin --mode hace lo que dice initial_sync.\n"
-                             "  --mode replica  donde difieren vale el origen, tambien si la fila esta solo en el destino\n"
-                             "  --mode merge    se conservan las filas que tiene uno solo; si difieren, vale la del origen\n";
+                print_usage("sync --config <petrelmesh.toml> --link <LINK_ID> [--mode replica|merge]", {
+                    tr("Reconciles the two nodes of the link again. Without --mode it does what initial_sync says."),
+                    "--mode replica  " + tr("where they differ the source is right, also if the row is only in the target"),
+                    "--mode merge    " + tr("the rows that only one of them has are kept; if they differ, the one of the source is right")});
                 return 1;
             }
             return cmd_sync(petrelmesh::load_config_toml(cfg_path), link_id, get_opt(args, "--mode"));
@@ -506,9 +529,9 @@ int main(int argc, char* argv[]) {
             if (!resolve && !restore) return cmd_conflicts(cfg, has_flag(args, "--all"), std::stoi(get_opt(args, "--limit", "50")));
             const auto* node = cfg.find_node(node_id);
             if (!node || id.empty() || resolve == restore) {
-                std::cerr << "Uso: petrelmesh conflicts --node <NODE_ID> --id <N> --resolve|--restore\n"
-                             "  --resolve  da por bueno lo que quedo\n"
-                             "  --restore  vuelve a escribir la edicion que perdio, como una edicion nueva de ese nodo\n";
+                print_usage("conflicts --config <petrelmesh.toml> --node <NODE_ID> --id <N> --resolve|--restore", {
+                    "--resolve  " + tr("accepts what stayed"),
+                    "--restore  " + tr("writes the edit that lost again, as a new edit of that node")});
                 return 1;
             }
             init_fb_and_log(cfg, false);
@@ -517,26 +540,26 @@ int main(int argc, char* argv[]) {
             } else {
                 petrelmesh::DbSession db;
                 db.conn().connect(*node);
-                if (!petrelmesh::resolve_conflict(db, std::stoll(id))) throw std::runtime_error("No existe el conflicto " + id + " en el nodo " + node_id);
+                if (!petrelmesh::resolve_conflict(db, std::stoll(id))) throw std::runtime_error(petrelmesh::msg("Conflict {} does not exist in node {}", id, node_id));
             }
-            std::cout << "Listo.\n";
+            std::cout << tr("Done.") << "\n";
             return 0;
         }
 
         if (cmd == "compare") {
             const std::string link_id = get_opt(args, "--link");
             if (link_id.empty()) {
-                std::cerr << "Uso: petrelmesh compare --config <petrelmesh.toml> --link <LINK_ID> [--table <TABLE>] [--limit 20] [--max 1000] [--wait 5] [--digest auto|server|client]\n"
-                             "  --limit  filas distintas que se listan por tabla\n"
-                             "  --max    diferencias tras las que se deja de buscar en una tabla\n"
-                             "  --wait   segundos antes de volver a mirar lo distinto (0 = no volver a mirar)\n"
-                             "  --digest donde se calcula la huella: server evita mandar filas por la red, pero carga mas a los servidores\n";
+                print_usage("compare --config <petrelmesh.toml> --link <LINK_ID> [--table <TABLE>] [--limit 20] [--max 1000] [--wait 5] [--digest auto|server|client]", {
+                    "--limit   " + tr("different rows to list for each table"),
+                    "--max     " + tr("differences after which the search stops in a table"),
+                    "--wait    " + tr("seconds before looking again at what is different (0 = do not look again)"),
+                    "--digest  " + tr("where the digests are computed: server avoids sending rows through the network, but loads the servers more")});
                 return 1;
             }
             auto number = [&](const std::string& flag, int def) {
                 const std::string v = get_opt(args, flag);
                 const int n = v.empty() ? def : std::stoi(v);
-                if (n < 0) throw std::runtime_error(flag + " no puede ser negativo");
+                if (n < 0) throw std::runtime_error(petrelmesh::msg("{} cannot be negative", flag));
                 return n;
             };
             petrelmesh::CompareOptions opt;
@@ -547,7 +570,7 @@ int main(int argc, char* argv[]) {
             const std::string digest = get_opt(args, "--digest", "auto");
             if (digest == "server") opt.digests = petrelmesh::DigestPlace::Servers;
             else if (digest == "client") opt.digests = petrelmesh::DigestPlace::Client;
-            else if (digest != "auto") throw std::runtime_error("--digest debe ser auto, server o client");
+            else if (digest != "auto") throw std::runtime_error("--digest must be auto, server or client");
             const size_t limit = static_cast<size_t>(number("--limit", 20));
             return cmd_compare(petrelmesh::load_config_toml(cfg_path), link_id, opt, limit);
         }
@@ -559,7 +582,8 @@ int main(int argc, char* argv[]) {
 
         if (cmd == "service") {
             if (args.size() < 2) {
-                std::cerr << "Uso: petrelmesh service <install|uninstall|start|stop|run> --config <petrelmesh.toml> [--name petrelmesh] [--account system|localservice|networkservice|DOMINIO\\usuario] [--account-password <pwd>]\n";
+                print_usage("service <install|uninstall|start|stop|run> --config <petrelmesh.toml> [--name petrelmesh] "
+                            "[--account system|localservice|networkservice|DOMAIN\\user] [--account-password <pwd>]");
                 return 1;
             }
             std::string sub = args[1];
@@ -572,38 +596,38 @@ int main(int argc, char* argv[]) {
                 for (char& c : account_lc) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 if (petrelmesh::ServiceManager::install(svc_name, "Firebird Replicator (" + svc_name + ")", cfg_path, err,
                                                         account, account_pwd)) {
-                    std::cout << "Servicio '" << svc_name << "' instalado.\n";
+                    std::cout << tr("Service '{}' installed.", svc_name) << "\n";
                     if (account_lc.empty() || account_lc == "system" || account_lc == "localsystem") {
-                        std::cout << "Aviso: corre como LocalSystem. Recomendado: --account localservice "
-                                     "(requiere escritura sobre el directorio de config y logs).\n";
+                        std::cout << tr("Notice: it runs as LocalSystem. Better: --account localservice, which needs to be able to write in the folders of "
+                                        "the configuration and the log.") << "\n";
                     }
                     return 0;
                 }
-                std::cerr << "Error instalando servicio: " << err << "\n";
+                std::cerr << tr("The service could not be installed: {}", localize(err)) << "\n";
                 return 1;
             }
             if (sub == "uninstall") {
                 if (petrelmesh::ServiceManager::uninstall(svc_name, err)) {
-                    std::cout << "Servicio '" << svc_name << "' desinstalado.\n";
+                    std::cout << tr("Service '{}' uninstalled.", svc_name) << "\n";
                     return 0;
                 }
-                std::cerr << "Error desinstalando servicio: " << err << "\n";
+                std::cerr << tr("The service could not be uninstalled: {}", localize(err)) << "\n";
                 return 1;
             }
             if (sub == "start") {
                 if (petrelmesh::ServiceManager::start_svc(svc_name, err)) {
-                    std::cout << "Servicio '" << svc_name << "' iniciado.\n";
+                    std::cout << tr("Service '{}' started.", svc_name) << "\n";
                     return 0;
                 }
-                std::cerr << "Error iniciando servicio: " << err << "\n";
+                std::cerr << tr("The service could not be started: {}", localize(err)) << "\n";
                 return 1;
             }
             if (sub == "stop") {
                 if (petrelmesh::ServiceManager::stop_svc(svc_name, err)) {
-                    std::cout << "Servicio '" << svc_name << "' detenido.\n";
+                    std::cout << tr("Service '{}' stopped.", svc_name) << "\n";
                     return 0;
                 }
-                std::cerr << "Error deteniendo servicio: " << err << "\n";
+                std::cerr << tr("The service could not be stopped: {}", localize(err)) << "\n";
                 return 1;
             }
             if (sub == "run") {
@@ -619,11 +643,11 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        std::cerr << "Comando desconocido: " << cmd << "\n";
+        std::cerr << tr("Unknown command: {}", cmd) << "\n";
         print_help();
         return 1;
     } catch (const std::exception& ex) {
-        std::cerr << "Error: " << ex.what() << "\n";
+        std::cerr << "Error: " << localize(ex.what()) << "\n";
         return 1;
     }
 }

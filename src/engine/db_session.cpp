@@ -1,6 +1,7 @@
 #include "engine/db_session.hpp"
 #include "fb/fb_library.hpp"
 #include "fb/fb_values.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -53,7 +54,7 @@ void DbSession::rollback() noexcept {
 }
 
 FbStatement& DbSession::prepared(const std::string& sql) {
-    if (!tx_) throw std::runtime_error("No transaction for: " + summary(sql));
+    if (!tx_) throw std::runtime_error(msg("No transaction for: {}", summary(sql)));
     auto& slot = statements_[sql];
     if (!slot) {
         try {

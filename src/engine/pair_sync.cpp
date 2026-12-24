@@ -5,6 +5,7 @@
 #include "engine/link_cycle.hpp"
 #include "schema/control_schema.hpp"
 #include "schema/sql_name.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -50,7 +51,7 @@ PairSync::PairSync(const AppConfig& cfg, const LinkConfig& link, DbSession& sour
 }
 
 void PairSync::check_stop() const {
-    if (stop_requested && stop_requested()) throw std::runtime_error("La conciliacion se interrumpio; volvera a empezar");
+    if (stop_requested && stop_requested()) throw std::runtime_error("The reconciliation was interrupted; it will start again");
 }
 
 bool PairSync::ensure() {
@@ -119,8 +120,8 @@ bool PairSync::ensure() {
         for (DbSession* db : {&src_, &dst_}) {
             const ClockReading clock = read_clock(*db);
             if (std::llabs(clock.error_ms) > cfg_.general.clock_max_sec * 1000LL) {
-                throw std::runtime_error("El reloj de un servidor difiere " + std::to_string(clock.error_ms / 1000) +
-                                         " s del de este equipo: los nodos se conciliaran cuando se corrija");
+                throw std::runtime_error(msg("The clock of a server differs {} s from this computer's: the nodes will be reconciled when it is corrected",
+                                             clock.error_ms / 1000));
             }
             seal_everything(*db, clock.offset_ms, [&] { check_stop(); });
         }
@@ -155,9 +156,8 @@ bool PairSync::ensure() {
         else if (compare(t) && t.one_way && mode_ == Mode::Ask) imposed.push_back(t);
     }
     if (report_.undecided > 0) {
-        report_.note = std::to_string(report_.undecided) + " filas difieren entre " + link_.source + " y " + link_.target +
-                       " y ninguna version dice cual vale. Elija con: petrelmesh sync --link " + link_.id +
-                       " --mode replica (en esas filas vale " + link_.source + ") o --mode merge (conserva las filas de ambos)";
+        report_.note = msg("{} rows differ between {} and {}, and no version tells which one is right. Choose with: petrelmesh sync --link {} --mode replica (in those rows {} is right) or --mode merge (keeps the rows of both)",
+                           report_.undecided, link_.source, link_.target, link_.id, link_.source);
         finish(kWaiting, report_.note);
         Logger::instance().warn("Sync", report_.note);
         return false;
@@ -523,7 +523,7 @@ void PairSync::copy(const TablePlan& t, bool to_target) {
             for (const auto& f : failed) {
                 (f.error.is_foreign_key_error() ? orphans : rejected).push_back(keys[f.index]);
                 if (rejected.size() > max_rejected) {
-                    throw std::runtime_error("La tabla " + t.target + " rechaza demasiadas filas: " + f.error.what());
+                    throw std::runtime_error(msg("Table {} rejects too many rows: {}", t.target, f.error.what()));
                 }
             }
             copied += static_cast<int64_t>(rows.size() - failed.size());

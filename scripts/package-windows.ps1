@@ -20,7 +20,7 @@ $resolvedOut = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { J
 $exeCore = Join-Path $resolvedBuild "petrelmesh.exe"
 $exeTray = Join-Path $resolvedBuild "petrelmesh-tray.exe"
 if (-not (Test-Path $exeCore) -or -not (Test-Path $exeTray)) {
-    Write-Error "No se encontraron petrelmesh.exe / petrelmesh-tray.exe en '$resolvedBuild'. Compila primero con CMake."
+    Write-Error "petrelmesh.exe / petrelmesh-tray.exe were not found in '$resolvedBuild'. Build first with CMake."
     exit 1
 }
 
@@ -28,14 +28,14 @@ if (-not (Test-Path $exeCore) -or -not (Test-Path $exeTray)) {
 $foreign = 'libgcc|libstdc\+\+|libwinpthread|vcruntime|msvcp'
 foreach ($exe in $exeCore, $exeTray) {
     if ([System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe)) -match "(?i)($foreign)[\w-]*\.dll") {
-        throw "'$exe' necesita $($Matches[0]), que no viene con Windows. Compila con Visual Studio."
+        throw "'$exe' needs $($Matches[0]), which does not come with Windows. Build with Visual Studio."
     }
 }
 $savedPath = $env:PATH
 try {
     $env:PATH = "$env:SystemRoot\System32"
     $reported = & $exeCore --version
-    if ($LASTEXITCODE -ne 0 -or $reported -notmatch '^petrelmesh \d') { throw "'$exeCore' no arranca (codigo $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0 -or $reported -notmatch '^petrelmesh \d') { throw "'$exeCore' does not start (code $LASTEXITCODE)." }
 } finally { $env:PATH = $savedPath }
 
 $zipName = if ([string]::IsNullOrWhiteSpace($Version)) {
@@ -84,7 +84,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 Remove-Item -Path $stageDir -Recurse -Force
 
 $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-Write-Host "Paquete generado: $zipPath" -ForegroundColor Green
+Write-Host "Package created: $zipPath" -ForegroundColor Green
 Write-Host "SHA256: $hash"
 
 if (-not $SkipInstaller) {
@@ -106,28 +106,28 @@ if (-not $SkipInstaller) {
 
     $issScript = Join-Path $repoRoot "installer\petrelmesh.iss"
     if (-not [string]::IsNullOrWhiteSpace($isccPath) -and (Test-Path $issScript)) {
-        $verLabel = if ([string]::IsNullOrWhiteSpace($Version)) { "0.9.0-beta" } else { $Version }
+        $verLabel = if ([string]::IsNullOrWhiteSpace($Version)) { "0.9.1-beta" } else { $Version }
         $exeBase = if ([string]::IsNullOrWhiteSpace($Version)) { "PetrelMesh-Setup-x64" } else { "PetrelMesh-$Version-Setup-x64" }
 
-        Write-Host "Compilando instalador Inno Setup con '$isccPath'..." -ForegroundColor Cyan
+        Write-Host "Building the installer with '$isccPath'..." -ForegroundColor Cyan
         & $isccPath "/Q" "/DAppVersion=$verLabel" "/DBuildDir=$resolvedBuild" "/DOutputDir=$resolvedOut" "/DOutputBase=$exeBase" $issScript
         if ($LASTEXITCODE -ne 0) {
-            Write-Error "Fallo ISCC.exe al compilar '$issScript' (codigo $LASTEXITCODE)."
+            Write-Error "ISCC.exe failed to build '$issScript' (code $LASTEXITCODE)."
             exit $LASTEXITCODE
         }
 
         $exePath = Join-Path $resolvedOut "$exeBase.exe"
         if (-not (Test-Path $exePath)) {
-            Write-Error "ISCC.exe finalizo sin generar '$exePath'."
+            Write-Error "ISCC.exe finished without creating '$exePath'."
             exit 1
         }
         $exeHash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        Write-Host "Instalador generado: $exePath" -ForegroundColor Green
+        Write-Host "Installer created: $exePath" -ForegroundColor Green
         Write-Host "SHA256: $exeHash"
     } elseif ($RequireInstaller) {
-        Write-Error "No se encontro Inno Setup (ISCC.exe) para generar el instalador .exe."
+        Write-Error "Inno Setup (ISCC.exe) was not found; it is needed to build the installer."
         exit 1
     } else {
-        Write-Warning "Inno Setup (ISCC.exe) no encontrado; se omitio la compilacion del instalador .exe."
+        Write-Warning "Inno Setup (ISCC.exe) was not found; the installer was not built."
     }
 }

@@ -3,6 +3,7 @@
 #include "engine/node_state.hpp"
 #include "schema/capture.hpp"
 #include "schema/control_schema.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -94,7 +95,7 @@ void NodeWorker::loop(std::stop_token stop) {
 void NodeWorker::work(DbSession& db, std::stop_token stop) {
     const std::string who = "Node:" + node_.id;
     if (!ControlSchema::is_installed(db.conn())) {
-        throw std::runtime_error("El nodo no esta preparado para replicar. Ejecute: petrelmesh init-db --node " + node_.id);
+        throw std::runtime_error(msg("The node is not prepared to replicate. Run: petrelmesh init-db --node {}", node_.id));
     }
     if (claim_node(db, node_.id)) Logger::instance().info(who, "The database belonged to another node; it got a new identity");
     check_clock(db);
@@ -171,8 +172,8 @@ void NodeWorker::check_clock(DbSession& db) {
     const int64_t error = std::llabs(c.error_ms);
     const std::string what = "The clock of the server differs " + std::to_string(c.error_ms / 1000) + " s from this computer's";
     if (error > general_.clock_max_sec * 1000LL) {
-        throw std::runtime_error("El reloj del servidor difiere " + std::to_string(c.error_ms / 1000) + " s del de este equipo (maximo " +
-                                 std::to_string(general_.clock_max_sec) + "): no se envian cambios hasta corregirlo, porque decide que edicion gana");
+        throw std::runtime_error(msg("The clock of the server differs {} s from this computer's (maximum {}): no changes are sent until it is corrected, because it decides which edit stays",
+                                     c.error_ms / 1000, general_.clock_max_sec));
     }
     if (error > general_.clock_warn_sec * 1000LL) Logger::instance().warn("Node:" + node_.id, what + "; it is corrected, but both should be synchronized");
 }

@@ -46,12 +46,12 @@ std::vector<CapturedTable> Capture::tables_of(const AppConfig& cfg, const std::s
         CapturedTable& t = out[meta ? meta->name : name];
         t.name = meta ? meta->name : name;
         if (!meta) {
-            t.problem = "no existe";
+            t.problem = "it does not exist";
             return;
         }
         if (key.empty()) key = meta->pk_columns;
         if (t.key.empty()) t.key = key;
-        else if (t.key != key) t.problem = "dos enlaces la identifican con columnas distintas";
+        else if (t.key != key) t.problem = "two links identify it with different columns";
         if (columns.empty() || (columns.size() == 1 && columns[0] == "*")) whole.insert(t.name);
         for (const auto& c : columns) {
             if (!contains(t.columns, c)) t.columns.push_back(c);

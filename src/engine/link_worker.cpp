@@ -7,6 +7,7 @@
 #include "engine/pair_claim.hpp"
 #include "engine/pair_sync.hpp"
 #include "schema/control_schema.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -168,8 +169,8 @@ void LinkWorker::work(DbSession& src, DbSession& dst, std::stop_token stop) {
     for (DbSession* db : {&src, &dst}) {
         db->allow_batches(link_.use_batch_api);
         if (!ControlSchema::is_installed(db->conn())) {
-            throw std::runtime_error("El nodo " + (db == &src ? link_.source : link_.target) +
-                                     " no esta preparado para replicar. Ejecute: petrelmesh init-db");
+            throw std::runtime_error(msg("Node {} is not prepared to replicate. Run: petrelmesh init-db",
+                                         (db == &src ? link_.source : link_.target)));
         }
     }
     {

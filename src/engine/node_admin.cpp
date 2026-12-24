@@ -6,6 +6,7 @@
 #include "schema/control_schema.hpp"
 #include "schema/row_key.hpp"
 #include "schema/sql_name.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -62,9 +63,9 @@ std::string from_hex(const std::string& s) {
         if (c >= '0' && c <= '9') return c - '0';
         if (c >= 'A' && c <= 'F') return c - 'A' + 10;
         if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        throw std::runtime_error("Clave invalida");
+        throw std::runtime_error("Invalid key");
     };
-    if (s.size() % 2) throw std::runtime_error("Clave invalida");
+    if (s.size() % 2) throw std::runtime_error("Invalid key");
     std::string out;
     for (size_t i = 0; i < s.size(); i += 2) out += static_cast<char>(digit(s[i]) * 16 + digit(s[i + 1]));
     return out;
@@ -110,13 +111,14 @@ NodeSetup prepare_node(const AppConfig& cfg, const NodeConfig& node) {
 
 void request_sync(const AppConfig& cfg, const std::string& link_id, std::optional<InitialSync> mode) {
     const LinkConfig* link = cfg.find_link(link_id);
-    if (!link) throw std::runtime_error("Enlace desconocido: " + link_id);
+    if (!link) throw std::runtime_error(msg("Unknown link: {}", link_id));
     const NodeConfig* node = cfg.find_node(link->target);
-    if (!node) throw std::runtime_error("Nodo desconocido: " + link->target);
+    if (!node) throw std::runtime_error(msg("Unknown node: {}", link->target));
     DbSession target;
     target.conn().connect(*node);
     if (!ControlSchema::is_installed(target.conn())) {
-        throw std::runtime_error("El nodo " + node->id + " no esta preparado para replicar. Ejecute: petrelmesh init-db --node " + node->id);
+        throw std::runtime_error(msg("Node {} is not prepared to replicate. Run: petrelmesh init-db --node {}",
+                                     node->id, node->id));
     }
     const char state = !mode || *mode == InitialSync::Ask ? kNew : *mode == InitialSync::Replica ? kReplica : kMerge;
     target.begin_write(10);
@@ -245,7 +247,7 @@ void restore_conflict(const AppConfig& cfg, const NodeConfig& node, int64_t id) 
         db.conn().connect(node);
         db.begin_read();
         const auto rows = db.query("SELECT TABLE_NAME, K, LOST_ROW, LOST_CHARSET FROM REPL_CONFLICT WHERE ID = ?", {id});
-        if (rows.empty()) throw std::runtime_error("No existe el conflicto " + std::to_string(id) + " en el nodo " + node.id);
+        if (rows.empty()) throw std::runtime_error(msg("Conflict {} does not exist in node {}", id, node.id));
         table = rows[0][0].str_val;
         key = rows[0][1].str_val;
         json.assign(rows[0][2].bytes_val.begin(), rows[0][2].bytes_val.end());
@@ -260,7 +262,7 @@ void restore_conflict(const AppConfig& cfg, const NodeConfig& node, int64_t id) 
     const auto schema = FbMetadataReader::read_all_tables_meta(db.conn());
     const auto tables = Capture::tables_of(cfg, node.id, schema, ControlSchema::max_key_bytes(db.conn()));
     const auto t = std::find_if(tables.begin(), tables.end(), [&](const CapturedTable& c) { return c.name == table; });
-    if (t == tables.end() || !t->problem.empty()) throw std::runtime_error("La tabla " + table + " ya no se replica en el nodo " + node.id);
+    if (t == tables.end() || !t->problem.empty()) throw std::runtime_error(msg("Table {} no longer replicates in node {}", table, node.id));
     const TableMeta& meta = schema.at(table);
     const RowKey identity(meta, t->key);
 

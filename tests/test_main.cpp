@@ -1,6 +1,7 @@
 #include "core/config.hpp"
 #include "core/json.hpp"
 #include "core/logger.hpp"
+#include "core/messages.hpp"
 #include "engine/coordinator.hpp"
 #include "engine/schema_mapping.hpp"
 #include "fb/fb_values.hpp"
@@ -528,9 +529,51 @@ static void test_atomic_save_config_toml() {
     std::cout << "[PASS] test_atomic_save_config_toml\n";
 }
 
+static void test_messages() {
+    set_language(Language::English);
+    assert(tr("Unknown node: {}", "A") == "Unknown node: A");
+    assert(localize("Unknown node: A") == "Unknown node: A");
+
+    set_language(Language::Spanish);
+    assert(tr("Unknown node: {}", "A") == "Nodo desconocido: A");
+    assert(msg("Unknown node: {}", "A") == "Unknown node: A"); // what goes to the log
+    assert(localize(msg("Link '{}' references unknown source node '{}'", "L-1", "{}")) == "El enlace 'L-1' usa como origen un nodo que no existe: '{}'");
+    assert(localize(msg("Table {} cannot be compared: {}", "T", "it has no primary key")) == "La tabla T no se puede comparar: no tiene clave primaria");
+    // The longest pattern is the right one.
+    assert(localize("Node A is not prepared to replicate. Run: petrelmesh init-db --node A").ends_with("Ejecute: petrelmesh init-db --node A"));
+    assert(localize("violation of FOREIGN KEY constraint") == "violation of FOREIGN KEY constraint");
+    assert(localize("").empty());
+    {
+        const LanguageScope other(Language::English);
+        assert(tr("Unknown node: {}", "A") == "Unknown node: A");
+    }
+    assert(current_language() == Language::Spanish);
+
+    // Each message finds its own translation, also when it is already written.
+    for (const auto& m : all_messages()) {
+        std::vector<std::string> values;
+        for (size_t at = m.english.find("{}"); at != std::string_view::npos; at = m.english.find("{}", at + 2)) {
+            values.push_back("v" + std::to_string(values.size()));
+        }
+        const std::string expected = fill_message(m.spanish, values), found = localize(fill_message(m.english, values));
+        if (found != expected) std::cerr << "got: " << found << "\nexpected: " << expected << "\n";
+        assert(found == expected);
+    }
+
+    const fs::path file = fs::temp_directory_path() / "petrelmesh_language.toml";
+    for (const auto& [line, lang] : {std::pair{"language = \"en\"", Language::English}, std::pair{"  language=\"es\" # comment", Language::Spanish}}) {
+        std::ofstream(file) << "[web]\n" << line << "\nbroken [[[\n";
+        assert(language_of_config(file.string()) == lang);
+    }
+    fs::remove(file);
+    set_language(Language::English);
+    std::cout << "[PASS] test_messages\n";
+}
+
 int main() {
     std::cout << std::unitbuf;
     test_json();
+    test_messages();
     test_fit_text_or_throw();
     test_toml_config();
     test_atomic_save_config_toml();

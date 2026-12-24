@@ -110,7 +110,7 @@ bool ControlSchema::is_installed(FbConnection& conn) {
         !FbMetadataReader::table_exists(conn, "REPL_CLAIM")) return false;
     const auto node = query(conn, "SELECT SCHEMA_VERSION FROM REPL_NODE WHERE ID = 1");
     if (!node.empty() && node[0][0].int_val > kSchemaVersion) {
-        throw std::runtime_error("La base fue preparada por una version mas nueva de PetrelMesh; actualice este programa");
+        throw std::runtime_error("The database was prepared by a newer version of PetrelMesh; update this program");
     }
     return !node.empty();
 }
@@ -153,7 +153,7 @@ int ControlSchema::register_table(FbConnection& conn, const std::string& table, 
         for (const auto& [name, entry] : known) number = std::max(number, entry.number);
         ++number;
     }
-    if (number > 32000) throw std::runtime_error("Demasiadas tablas para replicar");
+    if (number > 32000) throw std::runtime_error("Too many tables to replicate");
     conn.execute_immediate("UPDATE OR INSERT INTO REPL_TABLE (T, NAME, KEY_FORMAT) VALUES (" + std::to_string(number) + ", " +
                            quote_literal(table) + ", " + quote_literal(key_format) + ") MATCHING (T)");
     return number;

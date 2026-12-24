@@ -3,6 +3,7 @@
 #include "engine/schema_mapping.hpp"
 #include "fb/fb_values.hpp"
 #include "schema/row_key.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -548,9 +549,9 @@ TableJob make_job(FbConnection& src, FbConnection& dst, const SchemaMapping& sch
     std::vector<std::string> names = schema.src_pk_cols(name);
     job.key_count = names.size();
     if (names.empty()) {
-        job.res.skipped = "no tiene clave primaria";
+        job.res.skipped = "it has no primary key";
     } else if (target == schema.dst_tables.end()) {
-        job.res.skipped = "no existe en el destino";
+        job.res.skipped = "it does not exist in the target";
     } else {
         const auto replicated = schema.src_select_cols(name);
         for (const auto& c : replicated) {
@@ -570,7 +571,7 @@ TableJob make_job(FbConnection& src, FbConnection& dst, const SchemaMapping& sch
             const ColumnMeta* s = meta.find_column(names[i]);
             const ColumnMeta* d = target->second.find_column(schema.target_col_for(name, names[i]));
             if (!s || !d) {
-                job.res.skipped = "falta la columna de clave " + names[i];
+                job.res.skipped = msg("the key column {} is missing", names[i]);
                 break;
             }
             const bool is_key = i < job.key_count;
@@ -624,7 +625,7 @@ std::vector<TableCompareResult> NodeComparer::run(FbConnection& src, FbConnectio
         jobs.push_back(make_job(src, dst, schema, name, opt.digests, slow_network));
     }
     if (!opt.table.empty() && jobs.empty()) {
-        throw std::runtime_error("La tabla '" + opt.table + "' no existe en el origen o el enlace no la replica");
+        throw std::runtime_error(msg("Table '{}' does not exist in the source, or the link does not replicate it", opt.table));
     }
 
     for (auto& job : jobs) {
@@ -656,7 +657,7 @@ void NodeComparer::differences(FbConnection& src, FbConnection& dst, const Schem
                                const std::function<bool(const std::string*, const std::string*)>& fn) {
     const bool slow_network = std::max(query_ms(src), query_ms(dst)) > kSlowQueryMs;
     TableJob job = make_job(src, dst, schema, table, DigestPlace::Auto, slow_network);
-    if (!job.res.skipped.empty()) throw std::runtime_error("La tabla " + table + " no se puede comparar: " + job.res.skipped);
+    if (!job.res.skipped.empty()) throw std::runtime_error(msg("Table {} cannot be compared: {}", table, job.res.skipped));
     job.src.key_sql = source_key_sql;
     job.dst.key_sql = target_key_sql;
     compare_table(job, {}, fn);

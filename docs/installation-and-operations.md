@@ -86,6 +86,8 @@ journalctl -u petrelmesh -f
 curl -s http://127.0.0.1:8090/api/health
 ```
 
+The API answers in English; with the header `X-PetrelMesh-Language: es` its messages come in Spanish.
+
 ---
 
 ## 3. Preparing the databases

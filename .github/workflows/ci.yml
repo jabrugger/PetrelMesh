@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Check that every message is translated
+        run: python3 tests/check_messages.py
       - name: Install build tools and Firebird headers
         run: |
           sudo apt-get update

@@ -103,7 +103,7 @@ void seal_everything(DbSession& node, int64_t clock_offset_ms, const std::functi
         node.commit();
         if (done) return;
         if (r.keys > 0) continue;
-        if (++waits > 100) throw std::runtime_error("Hay filas en uso que impiden numerar los cambios anteriores a la restauracion; se reintentara");
+        if (++waits > 100) throw std::runtime_error("Some rows are in use and the changes made before the restore cannot be numbered; it will be tried again");
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 }
@@ -141,7 +141,7 @@ ClockReading read_clock(DbSession& node) {
 Head read_head(DbSession& node) {
     Head h;
     const auto rows = node.query("SELECT N.NODE, N.SEAL, N.FLOOR_VER, S.STAMP FROM REPL_NODE N LEFT JOIN REPL_SEAL S ON S.SEAL = N.SEAL WHERE N.ID = 1");
-    if (rows.empty()) throw std::runtime_error("Falta la fila de REPL_NODE: hay que instalar el esquema de control en el nodo");
+    if (rows.empty()) throw std::runtime_error("The row of REPL_NODE is missing. Run: petrelmesh init-db");
     h.node = rows[0][0].int_val;
     h.seal = rows[0][1].int_val;
     h.floor = rows[0][2].int_val;

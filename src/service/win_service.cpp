@@ -93,11 +93,16 @@ void WINAPI service_main(DWORD argc, LPSTR* argv) {
 }
 
 std::string win32_err(DWORD code) {
-    char* msg = nullptr;
-    FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                   nullptr, code, 0, reinterpret_cast<LPSTR>(&msg), 0, nullptr);
-    std::string out = msg ? msg : ("Win32 error " + std::to_string(code));
-    if (msg) LocalFree(msg);
+    wchar_t* msg = nullptr;
+    FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                   nullptr, code, 0, reinterpret_cast<LPWSTR>(&msg), 0, nullptr);
+    std::string out = "Win32 error " + std::to_string(code);
+    if (msg) {
+        out.assign(static_cast<size_t>(WideCharToMultiByte(CP_UTF8, 0, msg, -1, nullptr, 0, nullptr, nullptr)), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, msg, -1, out.data(), static_cast<int>(out.size()), nullptr, nullptr);
+        while (!out.empty() && out.back() == '\0') out.pop_back();
+        LocalFree(msg);
+    }
     while (!out.empty() && (out.back() == '\r' || out.back() == '\n')) out.pop_back();
     return out;
 }
@@ -176,7 +181,7 @@ bool ServiceManager::install(const std::string& service_name,
     }
 
     SERVICE_DESCRIPTIONA desc{};
-    std::string dstr = "Replicador lógico nativo Firebird 3 / 4 / 5 (petrelmesh)";
+    std::string dstr = "Multi-master replicator for Firebird 3, 4 and 5";
     desc.lpDescription = dstr.data();
     ChangeServiceConfig2A(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
 

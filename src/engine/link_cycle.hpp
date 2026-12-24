@@ -32,7 +32,7 @@ struct CycleResult {
 
 // The other link of the pair started to reconcile the nodes meanwhile: nothing was applied, and it has to be repeated.
 struct NodesReconciling : std::runtime_error {
-    NodesReconciling() : std::runtime_error("Los nodos se estan conciliando; el lote se repetira despues") {}
+    NodesReconciling() : std::runtime_error("The nodes are being reconciled; the batch will be repeated later") {}
 };
 
 // Moves the changes of one link from its source to its target.

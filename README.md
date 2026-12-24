@@ -7,7 +7,7 @@
 PetrelMesh keeps the same rows in several Firebird databases while applications write in all of them. It is one native C++20 program that runs outside the servers,
 with nothing to install in them besides its tables and triggers. Firebird **3.0, 4.0 and 5.0** can take part in the same network, so servers can be upgraded one at a time.
 
-> **This is a beta (0.9.0).** The method is tested with a simulator and with real Firebird 3, 4 and 5 databases, under crashes and restored backups
+> **This is a beta (0.9.1).** The method is tested with a simulator and with real Firebird 3, 4 and 5 databases, under crashes and restored backups
 > ([results](docs/paper.md#6-evaluation)), but it has not yet run for months in production. Try it with copies of your databases, keep your backups, and
 > [tell us what you find](#feedback).
 
@@ -30,12 +30,11 @@ with nothing to install in them besides its tables and triggers. Firebird **3.0,
 - **Its tables do not grow without limit.** Old versions are removed when no neighbour can need them.
 - **It allows a standby.** With the same configuration in two computers, one works and the other takes over if it fails.
 
-It includes a web panel with configurator, in English and Spanish, a REST API, a Windows service with a tray icon, and a `systemd` unit.
+It includes a web panel with configurator, a REST API, a Windows service with a tray icon, and a `systemd` unit. The commands, their errors, the
+panel and the tray icon speak English and Spanish.
 
 ### What it does not do
 
-- The languages are mixed for now: the commands answer in Spanish, and the configuration errors and the log are in English. The web panel is
-  complete in both.
 - When two nodes edit the same row at the same time, one edit stays; it does not merge columns.
 - It does not replicate `CREATE`, `ALTER` or `DROP`: changes of structure are made in each node.
 - It does not prevent two nodes from generating the same key: use a different range or step in each one (`petrelmesh audit-sequences` checks it).

@@ -3,6 +3,7 @@ int main() { return 0; }
 #else
 
 #include "core/config.hpp"
+#include "core/messages.hpp"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -114,26 +115,7 @@ void reload_local_settings() {
     } catch (...) {}
 }
 
-bool is_spanish_ui() {
-    std::string lang = g_tray.web_language;
-    for (char& c : lang) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    if (lang == "es") return true;
-    if (lang == "en") return false;
-
-    wchar_t reg_buf[16]{};
-    DWORD reg_sz = sizeof(reg_buf);
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\PetrelMesh", L"Language",
-                     RRF_RT_REG_SZ, nullptr, reg_buf, &reg_sz) == ERROR_SUCCESS) {
-        std::wstring rl(reg_buf);
-        for (wchar_t& c : rl) c = static_cast<wchar_t>(towlower(c));
-        if (rl == L"es") return true;
-        if (rl == L"en") return false;
-    }
-
-    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
-}
+bool is_spanish_ui() { return petrelmesh::language_from(g_tray.web_language) == petrelmesh::Language::Spanish; }
 
 DWORD query_service_state(const std::wstring& svc_name) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
@@ -159,8 +141,8 @@ const wchar_t* svc_state_label(DWORD st, bool es) {
         switch (st) {
             case SERVICE_RUNNING:       return L"Servicio activo";
             case SERVICE_STOPPED:       return L"Servicio detenido";
-            case SERVICE_START_PENDING: return L"Iniciando servicio...";
-            case SERVICE_STOP_PENDING:  return L"Deteniendo servicio...";
+            case SERVICE_START_PENDING: return L"Iniciando el servicio...";
+            case SERVICE_STOP_PENDING:  return L"Deteniendo el servicio...";
             default:                    return L"Servicio no instalado";
         }
     }
@@ -248,31 +230,31 @@ void show_context_menu(HWND hwnd) {
     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, status_hdr.c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_MONITOR, es ? L"Abrir Monitor Web" : L"Open Web Monitor");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_MONITOR, es ? L"Abrir el monitor web" : L"Open Web Monitor");
     SetMenuDefaultItem(menu, CMD_OPEN_MONITOR, FALSE);
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_NODES, es ? L"Configurador: Nodos y Provisioning" : L"Configurator: Nodes & Provisioning");
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_LINKS, es ? L"Configurador: Enlaces y Tablas" : L"Configurator: Links & Tables");
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_SETTINGS, es ? L"Configurador: Configuración General" : L"Configurator: General Settings");
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_LOGS_UI, es ? L"Ver Logs en vivo" : L"View Live Logs");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_NODES, es ? L"Configurador: nodos" : L"Configurator: Nodes");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_LINKS, es ? L"Configurador: enlaces y tablas" : L"Configurator: Links & Tables");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_SETTINGS, es ? L"Configurador: configuración general" : L"Configurator: General Settings");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_LOGS_UI, es ? L"Ver el log en tiempo real" : L"View Live Logs");
     if (g_tray.last_svc_state != SERVICE_RUNNING) {
         AppendMenuW(menu, MF_STRING, CMD_LAUNCH_LOCAL_UI,
-                    es ? L"Iniciar Configurador Web local (sin servicio)" : L"Launch Local Web Configurator (no service)");
+                    es ? L"Iniciar el configurador web local (sin servicio)" : L"Launch Local Web Configurator (no service)");
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, CMD_OPEN_LOGS_DIR, es ? L"Abrir carpeta de Logs" : L"Open Logs Folder");
+    AppendMenuW(menu, MF_STRING, CMD_OPEN_LOGS_DIR, es ? L"Abrir la carpeta de logs" : L"Open Logs Folder");
     AppendMenuW(menu, MF_STRING, CMD_OPEN_CONFIG_FILE, es ? L"Abrir petrelmesh.toml" : L"Open petrelmesh.toml");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
     UINT start_flags = MF_STRING | ((g_tray.last_svc_state == SERVICE_STOPPED) ? 0 : MF_GRAYED);
     UINT stop_flags = MF_STRING | ((g_tray.last_svc_state == SERVICE_RUNNING) ? 0 : MF_GRAYED);
-    AppendMenuW(menu, start_flags, CMD_SVC_START, es ? L"Iniciar servicio" : L"Start Service");
-    AppendMenuW(menu, stop_flags, CMD_SVC_STOP, es ? L"Detener servicio" : L"Stop Service");
-    AppendMenuW(menu, stop_flags, CMD_SVC_RESTART, es ? L"Reiniciar servicio" : L"Restart Service");
+    AppendMenuW(menu, start_flags, CMD_SVC_START, es ? L"Iniciar el servicio" : L"Start Service");
+    AppendMenuW(menu, stop_flags, CMD_SVC_STOP, es ? L"Detener el servicio" : L"Stop Service");
+    AppendMenuW(menu, stop_flags, CMD_SVC_RESTART, es ? L"Reiniciar el servicio" : L"Restart Service");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
     UINT auto_flags = MF_STRING | (is_autostart_enabled() ? MF_CHECKED : 0);
-    AppendMenuW(menu, auto_flags, CMD_TOGGLE_AUTOSTART, es ? L"Iniciar bandeja con Windows" : L"Start tray with Windows");
-    AppendMenuW(menu, MF_STRING, CMD_EXIT, es ? L"Cerrar bandeja" : L"Close tray");
+    AppendMenuW(menu, auto_flags, CMD_TOGGLE_AUTOSTART, es ? L"Iniciar este icono con Windows" : L"Start tray with Windows");
+    AppendMenuW(menu, MF_STRING, CMD_EXIT, es ? L"Cerrar este icono" : L"Close tray");
 
     POINT pt{};
     GetCursorPos(&pt);

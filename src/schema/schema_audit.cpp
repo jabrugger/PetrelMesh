@@ -2,6 +2,7 @@
 #include "core/logger.hpp"
 #include "fb/fb_metadata.hpp"
 #include "schema/sql_name.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -174,13 +175,13 @@ std::string SchemaAudit::decode_trigger_type(int trigger_type) {
 std::string SchemaAudit::generate_patched_trigger_ddl(const TriggerInfo& trg) {
     std::string ttype = decode_trigger_type(trg.type);
     if (ttype.empty()) {
-        throw std::runtime_error("Unsupported trigger type " + std::to_string(trg.type) + " on trigger '" + trg.name + "'");
+        throw std::runtime_error(msg("Unsupported trigger type {} on trigger '{}'", trg.type, trg.name));
     }
     const std::string& src = trg.source;
     const auto tokens = without_routines(scan(src));
     const auto begin = std::find_if(tokens.begin(), tokens.end(), [](const Token& t) { return t.is("BEGIN"); });
     if (begin == tokens.end()) {
-        throw std::runtime_error("Cannot find BEGIN keyword in trigger '" + trg.name + "'");
+        throw std::runtime_error(msg("Cannot find BEGIN keyword in trigger '{}'", trg.name));
     }
     const size_t insert_pos = begin->end;
 

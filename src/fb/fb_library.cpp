@@ -1,4 +1,5 @@
 #include "fb/fb_library.hpp"
+#include "core/messages.hpp"
 
 #include <clocale>
 #include <filesystem>
@@ -105,14 +106,14 @@ void FbLibrary::load(const std::string& preferred_path) {
 #endif
             handle_ = nullptr;
             path_.clear();
-            throw FbLibraryError("fb_get_master_interface returned null from: " + cand);
+            throw FbLibraryError(msg("fb_get_master_interface returned null from: {}", cand));
         }
         util_ = master_->getUtilInterface();
         dispatcher_ = master_->getDispatcher();
         return;
     }
 
-    throw FbLibraryError("Failed to load Firebird client library. Tried: " + errors);
+    throw FbLibraryError(msg("Failed to load Firebird client library. Tried: {}", errors));
 }
 
 bool FbLibrary::is_loaded() const {

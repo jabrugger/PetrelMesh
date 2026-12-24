@@ -3,6 +3,7 @@
 #include "core/logger.hpp"
 #include "engine/db_session.hpp"
 #include "schema/control_schema.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 
@@ -96,7 +97,7 @@ bool PairClaim::attempt(DbSession& db) {
         if (Clock::now() - seen_at_ < taken_after) {
             db.commit();
             std::lock_guard<std::mutex> lk(mu_);
-            note_ = "Otro PetrelMesh atiende estos nodos: " + rows[0][2].str_val;
+            note_ = msg("Another PetrelMesh attends these nodes: {}", rows[0][2].str_val);
             return false;
         }
     }
@@ -120,7 +121,7 @@ void PairClaim::loop(std::stop_token stop) {
             if (!db.conn().is_connected()) {
                 db.conn().connect(node_);
                 if (!ControlSchema::is_installed(db.conn())) {
-                    throw std::runtime_error("El nodo " + first_ + " no esta preparado para replicar. Ejecute: petrelmesh init-db");
+                    throw std::runtime_error(msg("Node {} is not prepared to replicate. Run: petrelmesh init-db", first_));
                 }
             }
             mine = attempt(db);

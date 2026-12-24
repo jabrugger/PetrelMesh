@@ -29,7 +29,7 @@ function Test-IsAdmin {
 }
 
 if (-not (Test-IsAdmin)) {
-    Write-Error "Este instalador debe ejecutarse en PowerShell como Administrador (para registrar el servicio de Windows)."
+    Write-Error "Run this script in PowerShell as Administrator: it registers the Windows service."
     exit 1
 }
 
@@ -41,7 +41,7 @@ $trayRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $startMenuDir = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\PetrelMesh"
 
 if ($Uninstall) {
-    Write-Host "Desinstalando servicio '$ServiceName'..." -ForegroundColor Yellow
+    Write-Host "Uninstalling service '$ServiceName'..." -ForegroundColor Yellow
 
     Get-Process -Name "petrelmesh-tray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
@@ -67,13 +67,13 @@ if ($Uninstall) {
     }
 
     if ($RemoveFiles -and (Test-Path $InstallDir)) {
-        Write-Host "Eliminando archivos de $InstallDir (respaldando si hay logs/config si corresponde)..." -ForegroundColor Yellow
+        Write-Host "Deleting the files of $InstallDir..." -ForegroundColor Yellow
         Remove-Item -Path $InstallDir -Recurse -Force
     } else {
-        Write-Host "Archivos y configuracion conservados en '$InstallDir'. Usa -RemoveFiles para borrarlos." -ForegroundColor Cyan
+        Write-Host "The files and the configuration are kept in '$InstallDir'. Use -RemoveFiles to delete them." -ForegroundColor Cyan
     }
 
-    Write-Host "Desinstalacion completada." -ForegroundColor Green
+    Write-Host "Uninstalled." -ForegroundColor Green
     exit 0
 }
 
@@ -95,17 +95,17 @@ if ([string]::IsNullOrWhiteSpace($SourceDir)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($SourceDir) -or -not (Test-Path (Join-Path $SourceDir "petrelmesh.exe"))) {
-    Write-Error "No se encontro petrelmesh.exe. Ejecuta este script desde el paquete ZIP extraido o pasa -SourceDir <ruta_build>."
+    Write-Error "petrelmesh.exe was not found. Run this script from the extracted ZIP, or pass -SourceDir <build folder>."
     exit 1
 }
 
-Write-Host "Instalando PetrelMesh desde '$SourceDir' hacia '$InstallDir'..." -ForegroundColor Cyan
+Write-Host "Installing PetrelMesh from '$SourceDir' to '$InstallDir'..." -ForegroundColor Cyan
 
 # Stop running processes if upgrading in place
 Get-Process -Name "petrelmesh-tray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $existingSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existingSvc -and $existingSvc.Status -ne "Stopped") {
-    Write-Host "Deteniendo servicio existente '$ServiceName' para actualizar binarios..."
+    Write-Host "Stopping service '$ServiceName' to update its files..."
     Stop-Service -Name $ServiceName -Force
     $existingSvc.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(15))
 }
@@ -149,9 +149,9 @@ if (-not (Test-Path $ConfigPath)) {
         Set-Content -Path $ConfigPath -Encoding UTF8 -Value "[general]`ninstance_name = `"petrelmesh`"`n`n[web]`nenabled = true`nhost = `"127.0.0.1`"`nport = 8090`n`n[logging]`nlevel = `"INFO`"`ndir = `"logs`"`n"
     }
     $isFreshConfig = $true
-    Write-Host "Creado archivo de configuracion inicial: $ConfigPath" -ForegroundColor Green
+    Write-Host "Initial configuration created: $ConfigPath" -ForegroundColor Green
 } else {
-    Write-Host "Conservando configuracion existente: $ConfigPath" -ForegroundColor Cyan
+    Write-Host "Existing configuration kept: $ConfigPath" -ForegroundColor Cyan
 }
 
 $targetExe = Join-Path $InstallDir "petrelmesh.exe"
@@ -160,20 +160,20 @@ $targetTray = Join-Path $InstallDir "petrelmesh-tray.exe"
 if ($existingSvc) {
     # Upgrade in place: the service already exists ('service install' would fail with ERROR_SERVICE_EXISTS).
     # Only repoint its binary path, so the service account and recovery settings are preserved.
-    Write-Host "Actualizando servicio de Windows existente '$ServiceName'..." -ForegroundColor Cyan
+    Write-Host "Updating Windows service '$ServiceName'..." -ForegroundColor Cyan
     $absConfig = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigPath)
     $binPath = "`"$targetExe`" service run --name `"$ServiceName`" --config `"$absConfig`""
     $wmiSvc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($ServiceName.Replace("'", "\'"))'"
     $change = Invoke-CimMethod -InputObject $wmiSvc -MethodName Change -Arguments @{ PathName = $binPath }
     if ($change.ReturnValue -ne 0) {
-        Write-Error "No se pudo actualizar el servicio '$ServiceName' (Win32_Service.Change devolvio $($change.ReturnValue))."
+        Write-Error "Service '$ServiceName' could not be updated (Win32_Service.Change returned $($change.ReturnValue))."
         exit 1
     }
 } else {
-    Write-Host "Registrando servicio de Windows '$ServiceName'..." -ForegroundColor Cyan
+    Write-Host "Registering Windows service '$ServiceName'..." -ForegroundColor Cyan
     & $targetExe service install --config $ConfigPath --name $ServiceName
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "Fallo 'petrelmesh.exe service install' (codigo $LASTEXITCODE)."
+        Write-Error "'petrelmesh.exe service install' failed (code $LASTEXITCODE)."
         exit $LASTEXITCODE
     }
 }
@@ -197,7 +197,7 @@ try {
     $scUi.Description = "PetrelMesh Configurator Web UI"
     $scUi.Save()
 } catch {
-    Write-Warning "No se pudieron crear los accesos directos en el Menu Inicio: $_"
+    Write-Warning "The Start menu shortcuts could not be created: $_"
 }
 
 if ($EnableTrayAutostart) {
@@ -209,10 +209,10 @@ if ($EnableTrayAutostart) {
 }
 
 if ($StartService -and -not $isFreshConfig) {
-    Write-Host "Iniciando servicio '$ServiceName'..." -ForegroundColor Cyan
+    Write-Host "Starting service '$ServiceName'..." -ForegroundColor Cyan
     Start-Service -Name $ServiceName
 } elseif ($StartService -and $isFreshConfig) {
-    Write-Warning "Se omitio el arranque automatico del servicio porque '$ConfigPath' aun es la plantilla inicial. Editalo primero o usa el Configurador Web."
+    Write-Warning "The service was not started because '$ConfigPath' is still the initial template. Edit it first, or use the web configurator."
 }
 
 if ($StartTray) {
@@ -224,13 +224,13 @@ if ($OpenConfigUI) {
 }
 
 Write-Host ""
-Write-Host "Instalacion de PetrelMesh completada!" -ForegroundColor Green
-Write-Host "  Binarios      : $InstallDir"
-Write-Host "  Configuracion : $ConfigPath"
-Write-Host "  Servicio      : $ServiceName"
+Write-Host "PetrelMesh is installed." -ForegroundColor Green
+Write-Host "  Program       : $InstallDir"
+Write-Host "  Configuration : $ConfigPath"
+Write-Host "  Service       : $ServiceName"
 Write-Host ""
-Write-Host "Siguientes pasos:" -ForegroundColor Yellow
-Write-Host "  1. Configura tus nodos y enlaces (puedes usar 'PetrelMesh Configurator UI' o clic derecho en el icono del tray -> Abrir Configurador)."
-Write-Host "  2. Prepara los nodos: `"$targetExe`" init-db --config `"$ConfigPath`""
-Write-Host "  3. Reinicia las aplicaciones que init-db indique: hasta que se reconecten, sus cambios pueden no replicarse."
-Write-Host "  4. Inicia el servicio: Start-Service $ServiceName (o desde el icono del tray)."
+Write-Host "Next steps:" -ForegroundColor Yellow
+Write-Host "  1. Configure the nodes and links, in the file or in the web configurator (right click on the tray icon)."
+Write-Host "  2. Prepare the nodes: `"$targetExe`" init-db --config `"$ConfigPath`""
+Write-Host "  3. Restart the applications that init-db lists: until they connect again, their changes may not replicate."
+Write-Host "  4. Start the service: Start-Service $ServiceName (or from the tray icon)."

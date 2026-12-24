@@ -1,6 +1,7 @@
 #include "engine/row_json.hpp"
 #include "core/json.hpp"
 #include "fb/fb_values.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -86,7 +87,7 @@ std::vector<std::pair<std::string, ColumnValue>> row_from_json(const std::string
             c.kind = date ? ColumnValue::Kind::TimestampTz : ColumnValue::Kind::TimeTz;
             const int n = date ? std::sscanf(s.c_str(), "%u-%u-%u %u:%u:%u.%u", &c.year, &c.month, &c.day, &c.hour, &c.minute, &c.second, &c.fractions)
                                : std::sscanf(s.c_str(), "%u:%u:%u.%u", &c.hour, &c.minute, &c.second, &c.fractions);
-            if (n != (date ? 7 : 4)) throw std::runtime_error("Valor de fecha u hora ilegible en el conflicto: " + s);
+            if (n != (date ? 7 : 4)) throw std::runtime_error(msg("Unreadable date or time in the conflict: {}", s));
             c.tz_id = static_cast<decltype(c.tz_id)>(v.find("zone")->as_int(0));
         } else if (v.is_object()) {
             const bool blob = v.as_object().count("blob") > 0;

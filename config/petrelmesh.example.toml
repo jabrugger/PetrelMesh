@@ -28,7 +28,7 @@ port = 8090
 auth_token = ""
 # Address that browsers use when there is a proxy in front (requires auth_token)
 # public_url = "https://panel.example.com"
-# UI language for Web Monitor and Windows System Tray: "auto", "en", or "es"
+# Language of the commands, the web panel and the Windows tray icon: "auto", "en" or "es". The log is always in English
 language = "auto"
 
 [logging]

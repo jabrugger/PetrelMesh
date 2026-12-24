@@ -3,6 +3,7 @@
 #include "schema/capture.hpp"
 #include "schema/control_schema.hpp"
 #include "schema/sql_name.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <set>
@@ -113,7 +114,7 @@ LinkPlan LinkPlan::build(FbConnection& src, FbConnection& dst, const LinkConfig&
             return upper_ascii(d.first) == upper_ascii(map.target_table_for(name));
         });
         auto reject = [&](const std::string& why) { plan.problems.emplace_back(name, why); };
-        if (target == map.dst_tables.end()) { reject("no existe en el destino"); continue; }
+        if (target == map.dst_tables.end()) { reject("it does not exist in the target"); continue; }
         t.target = target->first;
         if (reverse && policy_of(*reverse, t.target) == ConflictPolicy::OneWay) continue; // this node only receives it
         t.policy = policy_of(link, name);
@@ -127,17 +128,17 @@ LinkPlan LinkPlan::build(FbConnection& src, FbConnection& dst, const LinkConfig&
         t.target_key = RowKey(target->second, target_key);
         t.same_key = t.source_key.same_format(t.target_key);
         if (!t.source_key.same_equality(t.target_key)) {
-            reject("su clave distingue mayusculas o acentos en un solo nodo");
+            reject("only one of the nodes tells upper case or accents apart in its key");
             continue;
         }
 
         const auto s = source_tables.find(name), d = target_tables.find(t.target);
         if (s == source_tables.end() || d == target_tables.end()) {
-            reject(std::string("falta instalar la captura en el ") + (s == source_tables.end() ? "origen" : "destino"));
+            reject(s == source_tables.end() ? "the capture is not installed in the source" : "the capture is not installed in the target");
             continue;
         }
         if (s->second.key_format != Capture::key_format(t.source_key) || d->second.key_format != Capture::key_format(t.target_key)) {
-            reject("cambio la definicion de su clave: hay que volver a instalar la captura");
+            reject("the definition of its key changed: run petrelmesh init-db again");
             continue;
         }
         t.source_number = s->second.number;

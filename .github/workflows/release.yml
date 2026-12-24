@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version label (e.g. 0.9.0-beta)'
+        description: 'Release version label (e.g. 0.9.1-beta)'
         required: false
-        default: '0.9.0-beta'
+        default: '0.9.1-beta'
 
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           $v = if ($env:REF_TYPE -eq "tag") { $env:REF_NAME.TrimStart('v') } else { $env:INPUT_VERSION }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "0.9.0-beta" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "0.9.1-beta" }
           if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
             throw "Invalid version format: $v"
           }
@@ -85,7 +85,7 @@ jobs:
           else
             V="$INPUT_VERSION"
           fi
-          V="${V:-0.9.0-beta}"
+          V="${V:-0.9.1-beta}"
           case "$V" in
             *[!0-9A-Za-z.+_-]*) echo "Invalid version format: $V" >&2; exit 1 ;;
           esac

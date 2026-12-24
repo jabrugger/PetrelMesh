@@ -1,4 +1,5 @@
 #include "core/json.hpp"
+#include "core/messages.hpp"
 
 #include <cctype>
 #include <cstdio>
@@ -112,7 +113,7 @@ public:
         auto val = parse_value();
         skip_ws();
         if (pos_ != s_.size()) {
-            throw JsonError("Unexpected trailing characters in JSON at pos " + std::to_string(pos_));
+            throw JsonError(msg("Unexpected trailing characters in JSON at pos {}", pos_));
         }
         return val;
     }
@@ -161,13 +162,13 @@ private:
         if (c == 'f') { expect("false"); return JsonValue(false); }
         if (c == 'n') { expect("null"); return JsonValue(nullptr); }
         if (c == '-' || (c >= '0' && c <= '9')) return parse_number();
-        throw JsonError(std::string("Unexpected JSON token '") + c + "' at pos " + std::to_string(pos_));
+        throw JsonError(msg("Unexpected JSON token '{}' at pos {}", c, pos_));
     }
 
     void expect(const char* lit) {
         for (size_t i = 0; lit[i] != '\0'; ++i) {
             if (get() != lit[i]) {
-                throw JsonError(std::string("Expected '") + lit + "' in JSON");
+                throw JsonError(msg("Expected '{}' in JSON", lit));
             }
         }
     }
@@ -233,7 +234,7 @@ private:
                         break;
                     }
                     default:
-                        throw JsonError(std::string("Invalid escape \\") + esc);
+                        throw JsonError(msg("Invalid escape \\{}", esc));
                 }
             } else {
                 if (c < 0x20) {

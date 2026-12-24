@@ -1,6 +1,6 @@
 # PetrelMesh: multi-master replication for Firebird with row versions
 
-**Version described:** 0.9.0-beta · **Platform:** C++20, Windows and Linux · Firebird 3.0, 4.0 and 5.0 · [En español](paper.es.md)
+**Version described:** 0.9.1-beta · **Platform:** C++20, Windows and Linux · Firebird 3.0, 4.0 and 5.0 · [En español](paper.es.md)
 
 ## Abstract
 

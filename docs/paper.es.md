@@ -1,6 +1,6 @@
 # PetrelMesh: replicación multimaestro para Firebird basada en versiones de fila
 
-**Versión descrita:** 0.9.0-beta · **Plataforma:** C++20, Windows y Linux · Firebird 3.0, 4.0 y 5.0 · [In English](paper.md)
+**Versión descrita:** 0.9.1-beta · **Plataforma:** C++20, Windows y Linux · Firebird 3.0, 4.0 y 5.0 · [In English](paper.md)
 
 ## Resumen
 

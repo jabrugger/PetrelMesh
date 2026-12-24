@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/messages.hpp"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -39,7 +40,7 @@ inline ConflictPolicy parse_conflict_policy(const std::string& s) {
     if (s == "newest")  return ConflictPolicy::Newest;
     if (s == "one_way") return ConflictPolicy::OneWay;
     if (s == "manual")  return ConflictPolicy::Manual;
-    throw ConfigError("Invalid conflict policy '" + s + "' (expected: newest, one_way, manual)");
+    throw ConfigError(msg("Invalid conflict policy '{}' (expected: newest, one_way, manual)", s));
 }
 
 // What to do with rows that differ when a link starts, if no version says which one is right.
@@ -62,7 +63,7 @@ inline InitialSync parse_initial_sync(const std::string& s) {
     if (s == "ask")     return InitialSync::Ask;
     if (s == "replica") return InitialSync::Replica;
     if (s == "merge")   return InitialSync::Merge;
-    throw ConfigError("Invalid initial_sync '" + s + "' (expected: ask, replica, merge)");
+    throw ConfigError(msg("Invalid initial_sync '{}' (expected: ask, replica, merge)", s));
 }
 
 struct NodeConfig {

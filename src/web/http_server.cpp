@@ -10,6 +10,7 @@
 #include "schema/permissions.hpp"
 #include "schema/schema_audit.hpp"
 #include "web/dashboard_html.hpp"
+#include "core/messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -274,7 +275,7 @@ std::string http_status_text(int code) {
 std::string json_err(const std::string& msg) {
     JsonValue j = JsonValue::object();
     j["ok"] = false;
-    j["error"] = msg;
+    j["error"] = localize(msg);
     return j.dump();
 }
 
@@ -441,7 +442,7 @@ AppConfig app_config_from_json(const JsonValue& root, const AppConfig& existing)
             if (!ex && !nid.empty()) ex = existing.find_node(nid);
             NodeConfig n = node_from_json(jn, ex);
             if (n.id.empty()) throw ConfigError("Every node requires a non-empty 'id'");
-            if (n.database.empty()) throw ConfigError("Node '" + n.id + "' requires a non-empty 'database'");
+            if (n.database.empty()) throw ConfigError(msg("Node '{}' requires a non-empty 'database'", n.id));
             cfg.nodes.push_back(std::move(n));
         }
     } else {
@@ -493,8 +494,8 @@ AppConfig app_config_from_json(const JsonValue& root, const AppConfig& existing)
             }
 
             if (l.id.empty()) throw ConfigError("Every link requires a non-empty 'id'");
-            if (!cfg.find_node(l.source)) throw ConfigError("Link '" + l.id + "' references unknown source '" + l.source + "'");
-            if (!cfg.find_node(l.target)) throw ConfigError("Link '" + l.id + "' references unknown target '" + l.target + "'");
+            if (!cfg.find_node(l.source)) throw ConfigError(msg("Link '{}' references unknown source '{}'", l.id, l.source));
+            if (!cfg.find_node(l.target)) throw ConfigError(msg("Link '{}' references unknown target '{}'", l.id, l.target));
             cfg.links.push_back(std::move(l));
         }
     } else {
@@ -526,8 +527,9 @@ void HttpServer::start() {
     }
     // Enforced here too: callers may override the host after validate_config (e.g. `ui --host`).
     if (cfg_.auth_token.empty() && !is_loopback_host(cfg_.host)) {
-        throw std::runtime_error("web.auth_token is required when web.host ('" + cfg_.host +
-                                 "') is non-loopback; refusing to start HTTP server without authentication");
+        throw std::runtime_error(msg("web.auth_token is required when web.host ('{}') is non-loopback; refusing to start HTTP server "
+                                     "without authentication",
+                                     cfg_.host));
     }
 
 #ifdef _WIN32
@@ -553,13 +555,13 @@ void HttpServer::start() {
     } else {
         if (inet_pton(AF_INET, cfg_.host.c_str(), &addr.sin_addr) != 1) {
             close_socket(static_cast<intptr_t>(s));
-            throw std::runtime_error("Invalid web.host IPv4 address: " + cfg_.host);
+            throw std::runtime_error(msg("Invalid web.host IPv4 address: {}", cfg_.host));
         }
     }
 
     if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR) {
         close_socket(static_cast<intptr_t>(s));
-        throw std::runtime_error("Failed to bind HTTP server on " + cfg_.host + ":" + std::to_string(cfg_.port));
+        throw std::runtime_error(msg("Failed to bind HTTP server on {}:{}", cfg_.host, cfg_.port));
     }
 
     if (listen(s, 32) == SOCKET_ERROR) {
@@ -763,6 +765,7 @@ void HttpServer::handle_client(intptr_t client_sock) {
     std::string origin_header;
     std::string referer_header;
     std::string sec_fetch_site;
+    std::string language_header;
     size_t content_len = 0;
     bool seen_cl = false;
     bool seen_host = false;
@@ -788,6 +791,8 @@ void HttpServer::handle_client(intptr_t client_sock) {
                 referer_header = hval;
             } else if (hname == "sec-fetch-site") {
                 sec_fetch_site = hval;
+            } else if (hname == "x-petrelmesh-language") {
+                language_header = lower_ascii(hval);
             } else if (hname == "transfer-encoding") {
                 bad_framing = true;
             } else if (hname == "content-length") {
@@ -816,6 +821,8 @@ void HttpServer::handle_client(intptr_t client_sock) {
         }
     }
 
+    // The panel asks for the language of its reader; other programs get the original texts.
+    const LanguageScope language(language_header == "es" ? Language::Spanish : Language::English);
     auto send_json_error = [&](int code, const std::string& msg) {
         std::string err = json_err(msg);
         std::ostringstream r;
@@ -971,7 +978,7 @@ std::string HttpServer::route_request(const std::string& method,
         if (!constant_time_eq(auth_header, expected)) {
             out_status = 401;
             JsonValue j = JsonValue::object();
-            j["error"] = "Unauthorized";
+            j["error"] = localize("Unauthorized");
             return j.dump();
         }
     }
@@ -990,7 +997,7 @@ std::string HttpServer::route_request(const std::string& method,
             item["source"] = s.source;
             item["target"] = s.target;
             item["state"] = to_string(s.state);
-            item["note"] = s.note;
+            item["note"] = localize(s.note);
             item["source_engine"] = s.source_engine;
             item["target_engine"] = s.target_engine;
             item["sealed"] = s.sealed;
@@ -1007,7 +1014,7 @@ std::string HttpServer::route_request(const std::string& method,
             item["reconnects"] = static_cast<int64_t>(s.reconnects);
             item["last_batch_ms"] = s.last_batch_ms;
             item["last_sync_utc"] = s.last_sync_utc;
-            item["last_error"] = s.last_error;
+            item["last_error"] = localize(s.last_error);
             arr.push_back(std::move(item));
         }
         j["links"] = std::move(arr);
@@ -1020,7 +1027,7 @@ std::string HttpServer::route_request(const std::string& method,
             item["events"] = s.events;
             item["clock_error_ms"] = s.clock_error_ms;
             item["sealed"] = s.sealed;
-            item["last_error"] = s.last_error;
+            item["last_error"] = localize(s.last_error);
             nodes.push_back(std::move(item));
         }
         j["nodes"] = std::move(nodes);
@@ -1101,7 +1108,7 @@ std::string HttpServer::route_request(const std::string& method,
             row["key"] = o.key;
             row["key_hex"] = o.key_hex;
             row["attempts"] = o.attempts;
-            row["error"] = o.error;
+            row["error"] = localize(o.error);
             row["since_ms"] = o.since_ms;
             row["next_ms"] = o.next_ms;
             arr.push_back(std::move(row));
@@ -1134,7 +1141,7 @@ std::string HttpServer::route_request(const std::string& method,
             try {
                 rows += coordinator_.retry_owed(n.id, "", 0, "");
             } catch (const std::exception& ex) {
-                error = n.id + ": " + ex.what(); // the others still get their turn
+                error = n.id + ": " + localize(ex.what()); // the others still get their turn
             }
         }
         j["ok"] = error.empty();
@@ -1228,16 +1235,16 @@ std::string HttpServer::route_request(const std::string& method,
             }
             if (node_eff.database.empty()) {
                 out_status = 404;
-                return json_err("Unknown node or missing database: " + node_id);
+                return json_err(msg("Unknown node or missing database: {}", node_id));
             }
         } else {
             if (!stored) {
                 out_status = 404;
-                return json_err("Node '" + node_id + "' must be saved in configuration before running '" + act + "'");
+                return json_err(msg("Node '{}' must be saved in configuration before running '{}'", node_id, act));
             }
             if (node_eff.database.empty()) {
                 out_status = 404;
-                return json_err("Unknown node or missing database: " + node_id);
+                return json_err(msg("Unknown node or missing database: {}", node_id));
             }
         }
 
@@ -1247,7 +1254,7 @@ std::string HttpServer::route_request(const std::string& method,
                 if (t.problem.empty()) continue;
                 JsonValue j = JsonValue::object();
                 j["table"] = t.name;
-                j["problem"] = t.problem;
+                j["problem"] = localize(t.problem);
                 arr.push_back(std::move(j));
             }
             return arr;
@@ -1261,7 +1268,7 @@ std::string HttpServer::route_request(const std::string& method,
             for (const auto& g : rep.grants) grants.push_back(g);
             j["node"] = node_eff.id;
             j["user"] = rep.user;
-            j["error"] = rep.error;
+            j["error"] = localize(rep.error);
             j["tables"] = std::move(tables);
             j["grants"] = std::move(grants);
             arr.push_back(std::move(j));
@@ -1382,14 +1389,14 @@ std::string HttpServer::route_request(const std::string& method,
                 for (const auto& it : items) {
                     if (it.has_guard) continue;
                     if (it.patched_ddl.empty()) {
-                        errs.push_back(it.trigger.table_name + "." + it.trigger.name + ": cannot locate BEGIN");
+                        errs.push_back(it.trigger.table_name + "." + it.trigger.name + ": " + localize("the guard cannot be added: BEGIN was not found"));
                         continue;
                     }
                     try {
                         conn.execute_immediate(it.patched_ddl);
                         ++patched;
                     } catch (const std::exception& ex) {
-                        errs.push_back(it.trigger.table_name + "." + it.trigger.name + ": " + ex.what());
+                        errs.push_back(it.trigger.table_name + "." + it.trigger.name + ": " + localize(ex.what()));
                     }
                 }
                 out_status = 200;
@@ -1452,7 +1459,7 @@ std::string HttpServer::route_request(const std::string& method,
         else if (act == "wake") ok = coordinator_.wake_link(id);
         else {
             out_status = 404;
-            return R"({"error":"Unknown link action"})";
+            return json_err("Unknown link action");
         }
         out_status = ok ? 200 : 404;
         JsonValue j = JsonValue::object();
@@ -1461,7 +1468,7 @@ std::string HttpServer::route_request(const std::string& method,
     }
 
     out_status = 404;
-    return R"({"error":"Not found"})";
+    return json_err("Not found");
 }
 
 } // namespace petrelmesh

@@ -313,7 +313,7 @@ CycleResult LinkCycle::apply(std::vector<Item>& items, Cursor cursor, bool advan
             throw;
         }
     }
-    throw std::runtime_error("El destino esta demasiado ocupado para aplicar el lote; se reintentara");
+    throw std::runtime_error("The target is too busy to apply the batch; it will be tried again");
 }
 
 void LinkCycle::read_rows(const TablePlan& t, const std::vector<std::string>& keys, const std::function<void(const std::string&, Row&)>& fn) {
