@@ -7,6 +7,7 @@ int main() { return 0; }
 
 #include <windows.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <winsvc.h>
 
 #include <algorithm>
@@ -17,6 +18,12 @@ int main() { return 0; }
 #include <sstream>
 #include <string>
 #include <vector>
+
+// The About box needs version 6 of the common controls for its links.
+#ifdef _MSC_VER
+#pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' " \
+                        "processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#endif
 
 namespace fs = std::filesystem;
 
@@ -39,7 +46,8 @@ enum MenuCmd : UINT {
     CMD_SVC_STOP = 1010,
     CMD_SVC_RESTART = 1011,
     CMD_TOGGLE_AUTOSTART = 1012,
-    CMD_EXIT = 1013
+    CMD_EXIT = 1013,
+    CMD_ABOUT = 1014
 };
 
 struct TrayState {
@@ -219,6 +227,58 @@ void toggle_autostart() {
     RegCloseKey(hk);
 }
 
+HRESULT CALLBACK about_callback(HWND, UINT msg, WPARAM, LPARAM lp, LONG_PTR) {
+    if (msg == TDN_HYPERLINK_CLICKED) {
+        ShellExecuteW(nullptr, L"open", reinterpret_cast<LPCWSTR>(lp), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    return S_OK;
+}
+
+void show_about() {
+    static bool open = false; // the tray icon keeps answering while the box is up
+    if (open) return;
+    open = true;
+    reload_local_settings();
+    const bool es = is_spanish_ui();
+    const wchar_t* title = es ? L"Acerca de PetrelMesh" : L"About PetrelMesh";
+    const std::wstring version = (es ? L"Versión " : L"Version ") + utf8_to_wide(PETRELMESH_VERSION) +
+                                 L"\nJorge Andrés Brugger · ideaworks";
+    const std::wstring repo = es ? L"Código fuente: " : L"Source code: ";
+    const wchar_t* license = es ? L"Licencia MIT" : L"MIT License";
+
+    const std::wstring content =
+        version + L"\n\n<a href=\"https://ideaworks.com.ar/software/petrelmesh/\">ideaworks.com.ar/software/petrelmesh/</a>\n" +
+        repo + L"<a href=\"https://github.com/jabrugger/PetrelMesh\">github.com/jabrugger/PetrelMesh</a>\n\n" + license;
+
+    // A button of our own: the standard one comes in the language of Windows, not in the one of the tray.
+    const TASKDIALOG_BUTTON close{IDCANCEL, es ? L"Cerrar" : L"Close"};
+
+    TASKDIALOGCONFIG cfg{};
+    cfg.cbSize = sizeof(cfg);
+    cfg.hInstance = GetModuleHandleW(nullptr);
+    cfg.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+    cfg.pButtons = &close;
+    cfg.cButtons = 1;
+    cfg.pszWindowTitle = title;
+    cfg.pszMainIcon = MAKEINTRESOURCEW(IDI_PETRELMESH_ICON);
+    cfg.pszMainInstruction = L"PetrelMesh";
+    cfg.pszContent = content.c_str();
+    cfg.pfCallback = about_callback;
+
+    // Looked up at run time, so that the tray still starts where version 6 is not there.
+    HMODULE comctl = LoadLibraryW(L"comctl32.dll");
+    auto task_dialog = comctl ? reinterpret_cast<decltype(&TaskDialogIndirect)>(
+                                    reinterpret_cast<void*>(GetProcAddress(comctl, "TaskDialogIndirect")))
+                              : nullptr;
+    if (!task_dialog || FAILED(task_dialog(&cfg, nullptr, nullptr, nullptr))) {
+        const std::wstring plain = version + L"\n\nhttps://ideaworks.com.ar/software/petrelmesh/\n" + repo +
+                                   L"https://github.com/jabrugger/PetrelMesh\n\n" + license;
+        MessageBoxW(nullptr, plain.c_str(), title, MB_OK | MB_ICONINFORMATION);
+    }
+    if (comctl) FreeLibrary(comctl);
+    open = false;
+}
+
 void show_context_menu(HWND hwnd) {
     refresh_tooltip();
     const bool es = is_spanish_ui();
@@ -252,6 +312,7 @@ void show_context_menu(HWND hwnd) {
     AppendMenuW(menu, stop_flags, CMD_SVC_RESTART, es ? L"Reiniciar el servicio" : L"Restart Service");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
+    AppendMenuW(menu, MF_STRING, CMD_ABOUT, es ? L"Acerca de PetrelMesh" : L"About PetrelMesh");
     UINT auto_flags = MF_STRING | (is_autostart_enabled() ? MF_CHECKED : 0);
     AppendMenuW(menu, auto_flags, CMD_TOGGLE_AUTOSTART, es ? L"Iniciar este icono con Windows" : L"Start tray with Windows");
     AppendMenuW(menu, MF_STRING, CMD_EXIT, es ? L"Cerrar este icono" : L"Close tray");
@@ -314,6 +375,9 @@ LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 case CMD_TOGGLE_AUTOSTART:
                     toggle_autostart();
+                    break;
+                case CMD_ABOUT:
+                    show_about();
                     break;
                 case CMD_EXIT:
                     DestroyWindow(hwnd);

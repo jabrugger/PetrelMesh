@@ -104,6 +104,7 @@ R"HTML(<!DOCTYPE html>
   }
   dialog { color: var(--text); max-width: 560px; }
   dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog a { color: #fb923c; overflow-wrap: anywhere; }
   pre.outbox {
     background: #07111b; border: 1px solid var(--border); border-radius: 6px; padding: 10px;
     max-height: 280px; overflow: auto; font-size: 0.78rem; white-space: pre-wrap; margin: 8px 0 0 0;
@@ -138,6 +139,7 @@ R"HTML(<!DOCTYPE html>
     </div>
     <button class="primary" onclick="saveConfig()" data-i18n="btn_save_reload" data-i18n-title="tip_save_reload">Guardar y recargar el motor</button>
     <button onclick="refreshAll()" data-i18n="btn_refresh" data-i18n-title="tip_refresh">Actualizar</button>
+    <button onclick="document.getElementById('about-dlg').showModal()" data-i18n="btn_about">Acerca de</button>
   </div>
 </header>
 
@@ -340,6 +342,15 @@ R"HTML(
     <button onclick="document.getElementById('sync-dlg').close()" data-i18n="btn_cancel">Cancelar</button>
   </div>
 </dialog>
+<dialog id="about-dlg" class="panel" aria-labelledby="about-title">
+  <h3 id="about-title">PetrelMesh</h3>
+  <p><span data-i18n="about_version">Versión</span> )HTML" PETRELMESH_VERSION R"HTML(</p>
+  <p>Jorge Andrés Brugger · ideaworks</p>
+  <p><a href="https://ideaworks.com.ar/software/petrelmesh/" target="_blank" rel="noopener noreferrer">ideaworks.com.ar/software/petrelmesh/</a></p>
+  <p><span data-i18n="about_repo">Código fuente:</span> <a href="https://github.com/jabrugger/PetrelMesh" target="_blank" rel="noopener noreferrer">github.com/jabrugger/PetrelMesh</a></p>
+  <p class="sub" data-i18n="about_license">Licencia MIT</p>
+  <form method="dialog"><button data-i18n="btn_close">Cerrar</button></form>
+</dialog>
 <div id="toast" class="toast"></div>
 )HTML"
 
@@ -457,6 +468,11 @@ const I18N = {
     dirty_pill: 'Unsaved changes',
     btn_save_reload: 'Save & reload engine',
     btn_refresh: 'Refresh',
+    btn_about: 'About',
+    btn_close: 'Close',
+    about_version: 'Version',
+    about_repo: 'Source code:',
+    about_license: 'MIT License',
     tab_monitor: 'Monitor',
     tab_nodes: 'Nodes',
     tab_links: 'Links & Tables',
@@ -684,6 +700,11 @@ R"HTML(
     dirty_pill: 'Cambios sin guardar',
     btn_save_reload: 'Guardar y recargar el motor',
     btn_refresh: 'Actualizar',
+    btn_about: 'Acerca de',
+    btn_close: 'Cerrar',
+    about_version: 'Versión',
+    about_repo: 'Código fuente:',
+    about_license: 'Licencia MIT',
     tab_monitor: 'Monitor',
     tab_nodes: 'Nodos',
     tab_links: 'Enlaces y tablas',
